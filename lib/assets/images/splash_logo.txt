@@ -1,0 +1,28 @@
+---
+LOGO POUR PHONESTOCK POS
+---
+
+Taille recommandée : 512x512 pixels
+Format : PNG (transparent)
+Couleur : Bleu (#2563EB) et Blanc
+
+Contenu suggéré :
+- Un téléphone
+- Le texte "PhoneStock POS"
+- Style : Moderne, Minimaliste, Premium
+
+Sources gratuites :
+https://www.flaticon.com/
+https://icons8.com/
+https://www.freepik.com/
+
+---
+
+POUR CRÉER LE LOGO :
+
+1. Ouvrir un éditeur graphique (Paint, GIMP, Photoshop, Canva)
+2. Créer une image 512x512
+3. Fond transparent ou bleu (#2563EB)
+4. Ajouter un téléphone et le texte "PhoneStock"
+5. Exporter en PNG
+6. Renommer en "splash_logo.png"
