@@ -48,10 +48,14 @@ class _SplashScreenState extends State<SplashScreen>
   void _navigateToLogin() {
     Timer(const Duration(seconds: 3), () {
       if (mounted) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const LoginScreen()),
-        );
+        // ✅ NOUVEAU CODE
+Navigator.pushReplacement(
+  context,
+  MaterialPageRoute(
+    builder: (context) => const LoginScreen(),
+    settings: const RouteSettings(name: '/login'),
+  ),
+);
       }
     });
   }

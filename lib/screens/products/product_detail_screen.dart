@@ -4,6 +4,7 @@ import '../../providers/product_provider.dart';
 import '../../models/product.dart';
 import 'product_form_screen.dart';
 import 'product_history_tab.dart';
+import '../../config/api_config.dart';
 
 class ProductDetailScreen extends StatefulWidget {
   final int productId;
@@ -35,17 +36,19 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
   Future<void> _loadProduct() async {
     try {
       final provider = context.read<ProductProvider>();
-      final product = provider.products.firstWhere(
-        (p) => p.id == widget.productId,
-        orElse: () => throw Exception('Produit non trouvé'),
-      );
-      setState(() {
-        _product = product;
-        _isLoading = false;
-      });
-    } catch (e) {
-      setState(() => _isLoading = false);
+      
+      // ✅ Utiliser loadProductDetails si disponible
+      await provider.loadProductDetails(widget.productId);
+      
       if (mounted) {
+        setState(() {
+          _product = provider.selectedProduct;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Erreur: ${e.toString()}')),
         );
@@ -134,16 +137,18 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
   }
 
   Widget _buildImageGallery(Product product) {
+    final baseUrl = ApiConfig.baseUrl;
     final List<String> images = [];
     
-    if (product.image != null) {
-      images.add('http://localhost:8000/storage/${product.image}');
+    if (product.image != null && product.image!.isNotEmpty) {
+      images.add('$baseUrl/storage/${product.image}');
     }
     
     if (product.images != null && product.images!.isNotEmpty) {
       for (var img in product.images!) {
-        if (!images.contains('http://localhost:8000/storage/$img')) {
-          images.add('http://localhost:8000/storage/$img');
+        final fullUrl = '$baseUrl/storage/$img';
+        if (!images.contains(fullUrl)) {
+          images.add(fullUrl);
         }
       }
     }
@@ -153,16 +158,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
         height: 200,
         width: double.infinity,
         color: Colors.grey.shade200,
-        child: Center(
+        child: const Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.image, size: 64, color: Colors.grey.shade400),
-              const SizedBox(height: 8),
-              Text(
-                'Aucune image',
-                style: TextStyle(color: Colors.grey.shade400),
-              ),
+              Icon(Icons.image, size: 64, color: Colors.grey),
+              SizedBox(height: 8),
+              Text('Aucune image', style: TextStyle(color: Colors.grey)),
             ],
           ),
         ),
@@ -192,16 +194,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
             errorBuilder: (context, error, stackTrace) {
               return Container(
                 color: Colors.grey.shade800,
-                child: Center(
+                child: const Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.broken_image, size: 48, color: Colors.grey.shade400),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Image non disponible',
-                        style: TextStyle(color: Colors.grey.shade400),
-                      ),
+                      Icon(Icons.broken_image, size: 48, color: Colors.grey),
+                      SizedBox(height: 8),
+                      Text('Image non disponible', style: TextStyle(color: Colors.grey)),
                     ],
                   ),
                 ),
@@ -233,7 +232,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                 'SKU: ${product.sku}',
                 style: TextStyle(color: Colors.grey.shade600),
               ),
-              if (product.barcode != null)
+              if (product.barcode != null && product.barcode!.isNotEmpty)
                 Text(
                   'Code: ${product.barcode}',
                   style: TextStyle(color: Colors.grey.shade600),
@@ -252,9 +251,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  product.stockQuantity <= 0
+                  product.stockStatusColor == Colors.red 
                       ? Icons.warning_amber
-                      : product.stockQuantity <= product.minStockAlert
+                      : product.stockStatusColor == Colors.orange
                           ? Icons.warning
                           : Icons.check_circle,
                   color: product.stockStatusColor,
@@ -263,7 +262,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                 const SizedBox(width: 8),
                 Text(
                   '${product.stockStatus} (${product.stockQuantity} unités)',
-                  style: TextStyle(color: product.stockStatusColor, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: product.stockStatusColor,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),
@@ -276,8 +278,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
             children: [
-              _buildInfoCard('Prix achat', '${product.purchasePrice.toStringAsFixed(0)} CFA', Icons.shopping_cart, Colors.orange),
-              _buildInfoCard('Prix vente', '${product.sellingPrice.toStringAsFixed(0)} CFA', Icons.attach_money, Colors.green),
+              _buildInfoCard('Prix achat', product.formattedPurchasePrice, Icons.shopping_cart, Colors.orange),
+              _buildInfoCard('Prix vente', product.formattedSellingPrice, Icons.attach_money, Colors.green),
               _buildInfoCard('TVA', '${product.taxRate}%', Icons.percent, Colors.purple),
               _buildInfoCard('Stock minimum', product.minStockAlert.toString(), Icons.warning, Colors.red),
             ],
@@ -286,17 +288,23 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
           Wrap(
             spacing: 8,
             children: [
-              if (product.categoryName != null)
-                Chip(label: Text(product.categoryName!), backgroundColor: Colors.blue.shade100),
-              if (product.brandName != null)
-                Chip(label: Text(product.brandName!), backgroundColor: Colors.grey.shade200),
+              if (product.categoryName != null && product.categoryName!.isNotEmpty)
+                Chip(
+                  label: Text(product.categoryName!),
+                  backgroundColor: Colors.blue.shade100,
+                ),
+              if (product.brandName != null && product.brandName!.isNotEmpty)
+                Chip(
+                  label: Text(product.brandName!),
+                  backgroundColor: Colors.grey.shade200,
+                ),
               Chip(
                 label: Text(product.isActive ? 'Actif' : 'Inactif'),
                 backgroundColor: product.isActive ? Colors.green.shade100 : Colors.red.shade100,
               ),
             ],
           ),
-          if (product.description != null) ...[
+          if (product.description != null && product.description!.isNotEmpty) ...[
             const SizedBox(height: 16),
             const Text('Description', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
@@ -329,11 +337,17 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
             children: [
               Icon(icon, size: 16, color: color),
               const SizedBox(width: 4),
-              Text(label, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+              Text(
+                label,
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              ),
             ],
           ),
           const SizedBox(height: 4),
-          Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color)),
+          Text(
+            value,
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color),
+          ),
         ],
       ),
     );

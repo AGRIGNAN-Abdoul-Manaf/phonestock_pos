@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';  // ✅ Import nécessaire pour Colors
-import 'package:phonestock_pos/models/category.dart';
+import 'package:flutter/material.dart'; // ✅ Import nécessaire pour Colors
 
 class Product {
   final int id;
@@ -46,28 +45,72 @@ class Product {
     required this.updatedAt,
   });
 
+  // ✅ Méthode sécurisée pour convertir en double
+  static double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) {
+      final cleaned = value.replaceAll(',', '.').trim();
+      final parsed = double.tryParse(cleaned);
+      return parsed ?? 0.0;
+    }
+    return 0.0;
+  }
+
+  // ✅ Méthode sécurisée pour convertir en int
+  static int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed ?? 0;
+    }
+    return 0;
+  }
+
+  // ✅ Méthode pour parser une date
+  static DateTime _toDateTime(dynamic value) {
+    if (value == null) return DateTime.now();
+    if (value is DateTime) return value;
+    if (value is String) {
+      try {
+        return DateTime.parse(value);
+      } catch (e) {
+        return DateTime.now();
+      }
+    }
+    return DateTime.now();
+  }
+
   factory Product.fromJson(Map<String, dynamic> json) {
     return Product(
-      id: json['id'] ?? 0,
+      id: _toInt(json['id']),
       name: json['name'] ?? '',
       sku: json['sku'] ?? '',
       barcode: json['barcode'],
       description: json['description'],
-      categoryId: json['category_id'] ?? 0,
-      brandId: json['brand_id'],
-      purchasePrice: (json['purchase_price'] ?? 0).toDouble(),
-      sellingPrice: (json['selling_price'] ?? 0).toDouble(),
-      taxRate: (json['tax_rate'] ?? 0).toDouble(),
-      stockQuantity: json['stock_quantity'] ?? 0,
-      minStockAlert: json['min_stock_alert'] ?? 5,
+      categoryId: _toInt(json['category_id']),
+      brandId: json['brand_id'] != null ? _toInt(json['brand_id']) : null,
+      purchasePrice: _toDouble(json['purchase_price']),
+      sellingPrice: _toDouble(json['selling_price']),
+      taxRate: _toDouble(json['tax_rate']),
+      stockQuantity: _toInt(json['stock_quantity']),
+      minStockAlert: _toInt(json['min_stock_alert']) ?? 5,
       image: json['image'],
-      images: json['images'] != null ? List<String>.from(json['images']) : null,
+      images: json['images'] != null && json['images'] is List
+          ? List<String>.from(json['images'])
+          : null,
       specifications: json['specifications'],
       isActive: json['is_active'] ?? true,
-      categoryName: json['category'] != null ? json['category']['name'] : null,
-      brandName: json['brand'] != null ? json['brand']['name'] : null,
-      createdAt: DateTime.parse(json['created_at'] ?? DateTime.now().toIso8601String()),
-      updatedAt: DateTime.parse(json['updated_at'] ?? DateTime.now().toIso8601String()),
+      categoryName: json['category'] != null && json['category'] is Map
+          ? json['category']['name']
+          : json['category_name'],
+      brandName: json['brand'] != null && json['brand'] is Map
+          ? json['brand']['name']
+          : json['brand_name'],
+      createdAt: _toDateTime(json['created_at']),
+      updatedAt: _toDateTime(json['updated_at']),
     );
   }
 
@@ -92,20 +135,33 @@ class Product {
     };
   }
 
+  // ✅ Getters pour le statut du stock
   String get stockStatus {
     if (stockQuantity <= 0) return 'Rupture';
     if (stockQuantity <= minStockAlert) return 'Stock faible';
     return 'En stock';
   }
 
-  // ✅ Maintenant Color est accessible grâce à l'import flutter/material.dart
   Color get stockStatusColor {
     if (stockQuantity <= 0) return Colors.red;
     if (stockQuantity <= minStockAlert) return Colors.orange;
     return Colors.green;
   }
+
+  // ✅ Getter pour le prix formaté
+  String get formattedPurchasePrice => '${purchasePrice.toStringAsFixed(0)} CFA';
+  String get formattedSellingPrice => '${sellingPrice.toStringAsFixed(0)} CFA';
+
+  // ✅ Getter pour la marge bénéficiaire
+  double get profitMargin {
+    if (purchasePrice == 0) return 0;
+    return ((sellingPrice - purchasePrice) / purchasePrice) * 100;
+  }
+
+  String get formattedProfitMargin => '${profitMargin.toStringAsFixed(1)}%';
 }
 
+// ✅ ProductFilters (inchangé)
 class ProductFilters {
   String? search;
   int? categoryId;
@@ -141,6 +197,7 @@ class ProductFilters {
   }
 }
 
+// ✅ ProductResponse
 class ProductResponse {
   final bool success;
   final List<Product> data;
@@ -161,7 +218,7 @@ class ProductResponse {
   factory ProductResponse.fromJson(Map<String, dynamic> json) {
     final dataList = json['data']?['data'] as List? ?? [];
     final pagination = json['data'] ?? {};
-    
+
     return ProductResponse(
       success: json['success'] ?? false,
       data: dataList.map((e) => Product.fromJson(e)).toList(),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/product.dart';
 import '../models/category.dart';
 import '../services/product_service.dart';
+import 'dart:convert'; // ✅ AJOUTÉ pour jsonEncode
 
 class ProductProvider extends ChangeNotifier {
   final ProductService _productService = ProductService();
@@ -17,6 +18,8 @@ class ProductProvider extends ChangeNotifier {
   int _totalPages = 1;
   bool _hasMore = true;
   ProductFilters _filters = ProductFilters();
+  
+  Product? _selectedProduct;
 
   // Getters
   List<Product> get products => _products;
@@ -29,6 +32,26 @@ class ProductProvider extends ChangeNotifier {
   int get totalPages => _totalPages;
   bool get hasMore => _hasMore;
   ProductFilters get filters => _filters;
+  Product? get selectedProduct => _selectedProduct;
+  int get totalCount => _products.length;
+
+  Future<void> loadProductDetails(int productId) async {
+    try {
+      _isLoading = true;
+      _error = null;
+      notifyListeners();
+
+      final product = await _productService.getProductById(productId);
+      _selectedProduct = product;
+      _error = null;
+    } catch (e) {
+      _error = e.toString();
+      rethrow;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
 
   // Charger les produits
   Future<void> loadProducts({bool refresh = false}) async {
@@ -67,7 +90,7 @@ class ProductProvider extends ChangeNotifier {
     }
   }
 
-  // Charger plus de produits (pagination)
+  // Charger plus de produits
   Future<void> loadMore() async {
     if (_isLoadingMore || !_hasMore || _isLoading) return;
     
@@ -99,7 +122,7 @@ class ProductProvider extends ChangeNotifier {
       _categories = await _productService.getCategories();
       notifyListeners();
     } catch (e) {
-      print('Erreur chargement catégories: $e');
+      debugPrint('Erreur chargement catégories: $e');
     }
   }
 
@@ -109,11 +132,11 @@ class ProductProvider extends ChangeNotifier {
       _brands = await _productService.getBrands();
       notifyListeners();
     } catch (e) {
-      print('Erreur chargement marques: $e');
+      debugPrint('Erreur chargement marques: $e');
     }
   }
 
-  // Charger toutes les données (produits + catégories + marques)
+  // Charger toutes les données
   Future<void> loadAllData() async {
     await Future.wait([
       loadProducts(refresh: true),
@@ -122,13 +145,21 @@ class ProductProvider extends ChangeNotifier {
     ]);
   }
 
-  // Créer un produit
+  // ✅ CRÉER UN PRODUIT - CORRIGÉ AVEC LOGS
   Future<bool> createProduct(Map<String, dynamic> data) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
+      // 🔍 LOG : Voir ce qui est envoyé
+      debugPrint('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      debugPrint('📤 CRÉATION PRODUIT - DONNÉES ENVOYÉES:');
+      data.forEach((key, value) {
+        debugPrint('   $key: $value (${value.runtimeType})');
+      });
+      debugPrint('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
       final product = await _productService.createProduct(data);
       _products.insert(0, product);
       _error = null;
@@ -136,6 +167,7 @@ class ProductProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       _error = e.toString();
+      debugPrint('❌ Erreur createProduct: $_error');
       notifyListeners();
       return false;
     } finally {
@@ -151,6 +183,11 @@ class ProductProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      debugPrint('📤 MISE À JOUR PRODUIT ID $id');
+      data.forEach((key, value) {
+        debugPrint('   $key: $value (${value.runtimeType})');
+      });
+
       final product = await _productService.updateProduct(id, data);
       final index = _products.indexWhere((p) => p.id == id);
       if (index != -1) {
@@ -161,6 +198,7 @@ class ProductProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       _error = e.toString();
+      debugPrint('❌ Erreur updateProduct: $_error');
       notifyListeners();
       return false;
     } finally {
@@ -200,7 +238,6 @@ class ProductProvider extends ChangeNotifier {
     try {
       final result = await _productService.updateStock(id, quantity, type, notes: notes);
       
-      // Mettre à jour le produit localement
       final index = _products.indexWhere((p) => p.id == id);
       if (index != -1) {
         final product = _products[index];

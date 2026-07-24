@@ -303,19 +303,29 @@ class _PosScreenState extends State<PosScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontWeight: isTotal ? FontWeight.bold : FontWeight.normal,
-              fontSize: isTotal ? 16 : 14,
+          Flexible(
+            flex: 2,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontWeight: isTotal ? FontWeight.bold : FontWeight.normal,
+                fontSize: isTotal ? 16 : 14,
+              ),
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-          Text(
-            '${value.toStringAsFixed(0)} CFA',
-            style: TextStyle(
-              fontWeight: isTotal ? FontWeight.bold : FontWeight.normal,
-              fontSize: isTotal ? 16 : 14,
-              color: isTotal ? const Color(0xFF2563EB) : null,
+          const SizedBox(width: 8),
+          Flexible(
+            flex: 1,
+            child: Text(
+              '${value.toStringAsFixed(0)} CFA',
+              style: TextStyle(
+                fontWeight: isTotal ? FontWeight.bold : FontWeight.normal,
+                fontSize: isTotal ? 16 : 14,
+                color: isTotal ? const Color(0xFF2563EB) : null,
+              ),
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.right,
             ),
           ),
         ],
@@ -358,8 +368,10 @@ class _PosScreenState extends State<PosScreen> {
               style: TextStyle(color: Colors.grey.shade600),
             ),
             const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
               children: [
                 ElevatedButton.icon(
                   onPressed: () {
@@ -377,7 +389,6 @@ class _PosScreenState extends State<PosScreen> {
                     foregroundColor: Colors.white,
                   ),
                 ),
-                const SizedBox(width: 8),
                 ElevatedButton.icon(
                   onPressed: () {
                     Navigator.pop(context);
@@ -435,7 +446,6 @@ class _PosScreenState extends State<PosScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
         actions: [
-          // Compteur du panier
           if (provider.cartItems.isNotEmpty)
             Container(
               margin: const EdgeInsets.only(right: 8),
@@ -656,7 +666,7 @@ class _PosScreenState extends State<PosScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Remise globale
+          // ✅ Ligne Remise
           Row(
             children: [
               const Icon(Icons.local_offer, color: Colors.orange),
@@ -676,55 +686,83 @@ class _PosScreenState extends State<PosScreen> {
                 ),
               ),
               const Spacer(),
-              Text(
-                '${provider.total.toStringAsFixed(0)} CFA',
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF2563EB),
+              Flexible(
+                child: Text(
+                  '${provider.total.toStringAsFixed(0)} CFA',
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF2563EB),
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          // Résumé rapide
+          
+          // ✅ Résumé rapide
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _buildQuickSummary('Articles', provider.itemCount.toString()),
-              _buildQuickSummary('Sous-total', '${provider.subtotal.toStringAsFixed(0)} CFA'),
-              _buildQuickSummary('TVA', '${provider.taxTotal.toStringAsFixed(0)} CFA'),
+              Expanded(
+                child: _buildQuickSummary('Articles', provider.itemCount.toString()),
+              ),
+              Expanded(
+                child: _buildQuickSummary('Sous-total', '${provider.subtotal.toStringAsFixed(0)} CFA'),
+              ),
+              Expanded(
+                child: _buildQuickSummary('TVA', '${provider.taxTotal.toStringAsFixed(0)} CFA'),
+              ),
             ],
           ),
           const SizedBox(height: 8),
-          // Boutons
+          
+          // ✅ Boutons corrigés
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
+                child: OutlinedButton(
                   onPressed: provider.isProcessing ? null : provider.clearCart,
-                  icon: const Icon(Icons.delete),
-                  label: const Text('Vider'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.red,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.delete, size: 18),
+                      SizedBox(width: 4),
+                      Text('Vider'),
+                    ],
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 flex: 2,
-                child: ElevatedButton.icon(
+                child: ElevatedButton(
                   onPressed: provider.cartItems.isEmpty || provider.isProcessing
                       ? null
                       : _showPaymentDialog,
-                  icon: const Icon(Icons.payment),
-                  label: Text(
-                    provider.isProcessing ? 'En cours...' : 'Payer',
-                  ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF2563EB),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.payment, size: 18),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          provider.isProcessing ? 'En cours...' : 'Payer',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -744,6 +782,8 @@ class _PosScreenState extends State<PosScreen> {
             fontSize: 10,
             color: Colors.grey,
           ),
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
         ),
         Text(
           value,
@@ -751,6 +791,8 @@ class _PosScreenState extends State<PosScreen> {
             fontSize: 12,
             fontWeight: FontWeight.bold,
           ),
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
         ),
       ],
     );

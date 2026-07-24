@@ -17,6 +17,8 @@ import 'providers/user_provider.dart';
 import 'providers/admin_provider.dart';
 import 'providers/backup_provider.dart';
 import 'providers/analytics_provider.dart';
+import 'providers/theme_provider.dart'; // ✅ AJOUTÉ
+import 'providers/notification_settings_provider.dart'; // ✅ AJOUTÉ
 import 'screens/splash_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/register_screen.dart';
@@ -34,7 +36,7 @@ import 'screens/reports/report_screen.dart';
 import 'screens/notifications/notification_screen.dart';
 import 'screens/profile/profile_screen.dart';
 import 'screens/settings/settings_screen.dart';
-import 'screens/plus_menu_screen.dart'; // ✅ Ajout de l'import
+import 'screens/plus_menu_screen.dart';
 import 'screens/admin/admin_dashboard_screen.dart';
 import 'screens/admin/category_list_screen.dart';
 import 'screens/admin/user_list_screen.dart';
@@ -74,56 +76,58 @@ class PhoneStockApp extends StatelessWidget {
         // Providers avancés
         ChangeNotifierProvider(create: (_) => BackupProvider()),
         ChangeNotifierProvider(create: (_) => AnalyticsProvider()),
+        
+        // ✅ Providers de paramètres
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => NotificationSettingsProvider()),
       ],
-      child: MaterialApp(
-        title: 'PhoneStock POS',
-        debugShowCheckedModeBanner: false,
-        theme: _buildLightTheme(),
-        darkTheme: _buildDarkTheme(),
-        themeMode: ThemeMode.system,
-        initialRoute: '/',
-        routes: {
-          '/': (context) => const SplashScreen(),
-          '/login': (context) => const LoginScreen(),
-          '/register': (context) => const RegisterScreen(),
-          '/dashboard': (context) => const MainNavigationScreen(), // ✅ Navigation principale
-          '/products': (context) => const ProductListScreen(),
-          '/product-detail': (context) => const ProductDetailScreen(productId: 0),
-          '/pos': (context) => const PosScreen(),
-          '/customers': (context) => const CustomerListScreen(),
-          '/stock': (context) => const StockListScreen(),
-          '/suppliers': (context) => const SupplierListScreen(),
-          '/repairs': (context) => const RepairListScreen(),
-          '/warranties': (context) => const WarrantyListScreen(),
-          '/reports': (context) => const ReportScreen(),
-          '/notifications': (context) => const NotificationScreen(),
-          '/profile': (context) => const ProfileScreen(),
-          '/settings': (context) => const SettingsScreen(),
-          '/plus-menu': (context) => const PlusMenuScreen(), // ✅ NOUVELLE ROUTE
-            
-          // Routes d'administration
-          '/admin': (context) => const AdminDashboardScreen(),
-          '/admin/categories': (context) => const CategoryListScreen(),
-          '/admin/users': (context) => const UserListScreen(),
-          
-          // Routes avancées
-          '/analytics': (context) => const AnalyticsDashboardScreen(),
-          '/backup': (context) => const BackupScreen(),
-        },
-        onGenerateRoute: (settings) {
-          // Gestion des routes avec paramètres
-          if (settings.name == '/product-detail') {
-            final productId = settings.arguments as int? ?? 0;
-            return MaterialPageRoute(
-              builder: (context) => ProductDetailScreen(productId: productId),
-            );
-          }
-          return null;
-        },
-        // Gestion des erreurs de route
-        onUnknownRoute: (settings) {
-          return MaterialPageRoute(
-            builder: (context) => const NotFoundScreen(),
+      child: Consumer<ThemeProvider>(
+        builder: (context, themeProvider, child) {
+          return MaterialApp(
+            title: 'PhoneStock POS',
+            debugShowCheckedModeBanner: false,
+            theme: _buildLightTheme(),
+            darkTheme: _buildDarkTheme(),
+            themeMode: themeProvider.themeMode, // ✅ Utilise le provider
+            initialRoute: '/',
+            routes: {
+              '/': (context) => const SplashScreen(),
+              '/login': (context) => const LoginScreen(),
+              '/register': (context) => const RegisterScreen(),
+              '/dashboard': (context) => const MainNavigationScreen(),
+              '/products': (context) => const ProductListScreen(),
+              '/product-detail': (context) => const ProductDetailScreen(productId: 0),
+              '/pos': (context) => const PosScreen(),
+              '/customers': (context) => const CustomerListScreen(),
+              '/stock': (context) => const StockListScreen(),
+              '/suppliers': (context) => const SupplierListScreen(),
+              '/repairs': (context) => const RepairListScreen(),
+              '/warranties': (context) => const WarrantyListScreen(),
+              '/reports': (context) => const ReportScreen(),
+              '/notifications': (context) => const NotificationScreen(),
+              '/profile': (context) => const ProfileScreen(),
+              '/settings': (context) => const SettingsScreen(),
+              '/plus-menu': (context) => const PlusMenuScreen(),
+              '/admin': (context) => const AdminDashboardScreen(),
+              '/admin/categories': (context) => const CategoryListScreen(),
+              '/admin/users': (context) => const UserListScreen(),
+              '/analytics': (context) => const AnalyticsDashboardScreen(),
+              '/backup': (context) => const BackupScreen(),
+            },
+            onGenerateRoute: (settings) {
+              if (settings.name == '/product-detail') {
+                final productId = settings.arguments as int? ?? 0;
+                return MaterialPageRoute(
+                  builder: (context) => ProductDetailScreen(productId: productId),
+                );
+              }
+              return null;
+            },
+            onUnknownRoute: (settings) {
+              return MaterialPageRoute(
+                builder: (context) => const NotFoundScreen(),
+              );
+            },
           );
         },
       ),
@@ -171,14 +175,6 @@ class PhoneStockApp extends StatelessWidget {
           textStyle: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
           ),
         ),
       ),
@@ -290,14 +286,6 @@ class PhoneStockApp extends StatelessWidget {
           textStyle: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
           ),
         ),
       ),

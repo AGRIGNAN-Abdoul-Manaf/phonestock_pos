@@ -45,6 +45,44 @@ class Repair {
     this.notes,
   });
 
+  // ✅ Méthode sécurisée pour convertir en double
+  static double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) {
+      final cleaned = value.replaceAll(',', '.').trim();
+      final parsed = double.tryParse(cleaned);
+      return parsed ?? 0.0;
+    }
+    return 0.0;
+  }
+
+  // ✅ Méthode sécurisée pour convertir en int
+  static int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed ?? 0;
+    }
+    return 0;
+  }
+
+  // ✅ Méthode sécurisée pour parser une date
+  static DateTime _toDateTime(dynamic value) {
+    if (value == null) return DateTime.now();
+    if (value is DateTime) return value;
+    if (value is String) {
+      try {
+        return DateTime.parse(value);
+      } catch (e) {
+        return DateTime.now();
+      }
+    }
+    return DateTime.now();
+  }
+
   String get statusLabel {
     switch (status) {
       case 'received':
@@ -97,28 +135,44 @@ class Repair {
   }
 
   factory Repair.fromJson(Map<String, dynamic> json) {
+    // ✅ Récupérer le nom du client
+    String? customerName;
+    if (json['customer'] != null && json['customer'] is Map) {
+      customerName = json['customer']['name'] ?? json['customer']['full_name'];
+    } else {
+      customerName = json['customer_name'];
+    }
+
+    // ✅ Récupérer le nom du technicien
+    String? technicianName;
+    if (json['technician'] != null && json['technician'] is Map) {
+      technicianName = json['technician']['name'];
+    } else {
+      technicianName = json['technician_name'];
+    }
+
     return Repair(
-      id: json['id'] ?? 0,
+      id: _toInt(json['id']),
       repairNumber: json['repair_number'] ?? '',
-      customerId: json['customer_id'] ?? 0,
-      customerName: json['customer']?['name'],
+      customerId: _toInt(json['customer_id']),
+      customerName: customerName,
       deviceType: json['device_type'] ?? '',
       deviceModel: json['device_model'] ?? '',
       imei: json['imei'],
       serialNumber: json['serial_number'],
       issueDescription: json['issue_description'] ?? '',
       diagnostic: json['diagnostic'],
-      estimatedCost: json['estimated_cost']?.toDouble(),
-      finalCost: json['final_cost']?.toDouble(),
+      estimatedCost: _toDouble(json['estimated_cost']),
+      finalCost: _toDouble(json['final_cost']),
       status: json['status'] ?? 'received',
-      technicianId: json['technician_id'],
-      technicianName: json['technician']?['name'],
-      receivedDate: DateTime.parse(json['received_date'] ?? DateTime.now().toIso8601String()),
+      technicianId: json['technician_id'] != null ? _toInt(json['technician_id']) : null,
+      technicianName: technicianName,
+      receivedDate: _toDateTime(json['received_date']),
       completedDate: json['completed_date'] != null 
-          ? DateTime.parse(json['completed_date']) 
+          ? _toDateTime(json['completed_date']) 
           : null,
       deliveredDate: json['delivered_date'] != null 
-          ? DateTime.parse(json['delivered_date']) 
+          ? _toDateTime(json['delivered_date']) 
           : null,
       notes: json['notes'],
     );
@@ -163,23 +217,48 @@ class RepairStats {
     required this.received,
   });
 
+  // ✅ Méthodes sécurisées pour les statistiques
+  static double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) {
+      final cleaned = value.replaceAll(',', '.').trim();
+      final parsed = double.tryParse(cleaned);
+      return parsed ?? 0.0;
+    }
+    return 0.0;
+  }
+
+  static int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed ?? 0;
+    }
+    return 0;
+  }
+
   factory RepairStats.fromJson(Map<String, dynamic> json) {
     final byStatus = <String, RepairStatusStats>{};
-    if (json['by_status'] != null) {
+    if (json['by_status'] != null && json['by_status'] is Map) {
       json['by_status'].forEach((key, value) {
-        byStatus[key] = RepairStatusStats.fromJson(value);
+        if (value is Map) {
+          byStatus[key] = RepairStatusStats.fromJson(Map<String, dynamic>.from(value));
+        }
       });
     }
 
     return RepairStats(
-      total: json['total'] ?? 0,
+      total: _toInt(json['total']),
       byStatus: byStatus,
-      totalEstimatedCost: (json['total_estimated_cost'] ?? 0).toDouble(),
-      totalFinalCost: (json['total_final_cost'] ?? 0).toDouble(),
-      averageCost: (json['average_cost'] ?? 0).toDouble(),
-      completed: json['completed'] ?? 0,
-      inProgress: json['in_progress'] ?? 0,
-      received: json['received'] ?? 0,
+      totalEstimatedCost: _toDouble(json['total_estimated_cost']),
+      totalFinalCost: _toDouble(json['total_final_cost']),
+      averageCost: _toDouble(json['average_cost']),
+      completed: _toInt(json['completed']),
+      inProgress: _toInt(json['in_progress']),
+      received: _toInt(json['received']),
     );
   }
 }
@@ -193,10 +272,20 @@ class RepairStatusStats {
     required this.count,
   });
 
+  static int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed ?? 0;
+    }
+    return 0;
+  }
+
   factory RepairStatusStats.fromJson(Map<String, dynamic> json) {
     return RepairStatusStats(
       label: json['label'] ?? '',
-      count: json['count'] ?? 0,
+      count: _toInt(json['count']),
     );
   }
 }

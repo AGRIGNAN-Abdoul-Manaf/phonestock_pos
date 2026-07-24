@@ -1,9 +1,13 @@
 import 'dart:io';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:http/http.dart' as http;
 import '../../providers/profile_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/api_service.dart';
 import '../../models/profile.dart';
 import '../login_screen.dart';
 
@@ -24,6 +28,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isEditing = false;
   bool _isLoading = true;
   bool _isChangingPassword = false;
+  bool _isUploading = false;
   
   // Password change controllers
   final _currentPasswordController = TextEditingController();
@@ -34,7 +39,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _obscureConfirmPassword = true;
 
   final ImagePicker _imagePicker = ImagePicker();
-  File? _selectedImage;
+  
+  // ✅ Utiliser XFile pour le web et File pour mobile
+  dynamic _selectedImage;
 
   @override
   void initState() {
@@ -68,6 +75,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _isLoading = false);
   }
 
+  // ✅ Méthode de sélection d'image compatible web
   Future<void> _pickImage() async {
     try {
       final XFile? image = await _imagePicker.pickImage(
@@ -78,10 +86,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
       
       if (image != null) {
-        setState(() => _selectedImage = File(image.path));
-        await _saveProfilePhoto(File(image.path));
+        // ✅ Stocker l'image selon la plateforme
+        if (kIsWeb) {
+          setState(() => _selectedImage = image);
+          await _saveProfilePhoto(image);
+        } else {
+          final File file = File(image.path);
+          setState(() => _selectedImage = file);
+          await _saveProfilePhoto(file);
+        }
       }
     } catch (e) {
+      print('❌ Erreur sélection image: $e');
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Erreur lors du choix de l\'image'),
@@ -91,23 +107,101 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<void> _saveProfilePhoto(File image) async {
-    final success = await context.read<ProfileProvider>().uploadProfilePhoto(image);
-    if (success && mounted) {
-      setState(() => _selectedImage = null);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('✅ Photo de profil mise à jour'),
-          backgroundColor: Colors.green,
-        ),
+  // ✅ Sauvegarde de la photo avec upload direct
+  Future<void> _saveProfilePhoto(dynamic image) async {
+    try {
+      setState(() => _isUploading = true);
+      
+      // ✅ Récupérer le token depuis le stockage local
+      final token = await ApiService().getToken();
+      
+      if (token == null) {
+        throw Exception('Non authentifié');
+      }
+      
+      print('📤 [Profile] Upload direct de la photo...');
+      
+      // ✅ Créer la requête multipart
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('http://192.168.1.75:8000/api/profile/upload-photo'),
       );
-    } else if (mounted) {
+      
+      request.headers['Authorization'] = 'Bearer $token';
+      request.headers['Accept'] = 'application/json';
+      
+      // ✅ Ajouter le fichier selon la plateforme
+      if (kIsWeb) {
+        // ✅ Web: utiliser XFile
+        if (image is XFile) {
+          final bytes = await image.readAsBytes();
+          request.files.add(
+            http.MultipartFile.fromBytes('file', bytes, filename: image.name)
+          );
+          print('✅ [Profile] Fichier web ajouté: ${image.name}');
+        } else {
+          throw Exception('Format d\'image non supporté sur web');
+        }
+      } else {
+        // ✅ Mobile: utiliser File
+        if (image is File) {
+          request.files.add(
+            await http.MultipartFile.fromPath('file', image.path)
+          );
+          print('✅ [Profile] Fichier mobile ajouté: ${image.path}');
+        } else if (image is XFile) {
+          final file = File(image.path);
+          request.files.add(
+            await http.MultipartFile.fromPath('file', file.path)
+          );
+          print('✅ [Profile] Fichier mobile ajouté: ${file.path}');
+        } else {
+          throw Exception('Format d\'image non supporté sur mobile');
+        }
+      }
+      
+      // ✅ Envoyer la requête
+      final streamedResponse = await request.send().timeout(
+        const Duration(seconds: 30),
+        onTimeout: () {
+          throw Exception('Timeout: Le serveur ne répond pas');
+        },
+      );
+      
+      final response = await http.Response.fromStream(streamedResponse);
+      print('📥 [Profile] Status: ${response.statusCode}');
+      
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data.containsKey('data')) {
+          // ✅ Mettre à jour le profil
+          await _loadProfile();
+          setState(() => _selectedImage = null);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('✅ Photo de profil mise à jour'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        } else {
+          throw Exception(data['message'] ?? 'Erreur lors de l\'upload');
+        }
+      } else {
+        final error = jsonDecode(response.body);
+        throw Exception(error['message'] ?? 'Erreur ${response.statusCode}');
+      }
+    } catch (e) {
+      print('❌ [Profile] Erreur upload: $e');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.read<ProfileProvider>().error ?? 'Erreur'),
+          content: Text('Erreur: ${e.toString()}'),
           backgroundColor: Colors.red,
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isUploading = false);
+      }
     }
   }
 
@@ -120,7 +214,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       'phone': _phoneController.text.trim(),
     };
 
-    final provider = context.read<ProfileProvider>(); // ✅ Ajout du provider
+    final provider = context.read<ProfileProvider>();
     final success = await provider.updateProfile(data);
     if (success && mounted) {
       setState(() => _isEditing = false);
@@ -133,7 +227,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.read<ProfileProvider>().error ?? 'Erreur'),
+          content: Text(provider.error ?? 'Erreur'),
           backgroundColor: Colors.red,
         ),
       );
@@ -151,7 +245,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
 
-    final provider = context.read<ProfileProvider>(); // ✅ Ajout du provider
+    final provider = context.read<ProfileProvider>();
     final success = await provider.changePassword(
       currentPassword: _currentPasswordController.text,
       newPassword: _newPasswordController.text,
@@ -174,7 +268,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.read<ProfileProvider>().error ?? 'Erreur'),
+          content: Text(provider.error ?? 'Erreur'),
           backgroundColor: Colors.red,
         ),
       );
@@ -250,7 +344,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
 
     if (confirmed == true) {
-      // TODO: Implémenter la suppression du compte
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Fonctionnalité à venir'),
@@ -262,7 +355,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<ProfileProvider>(); // ✅ Provider ajouté
+    final provider = context.watch<ProfileProvider>();
     final profile = provider.profile;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -301,6 +394,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 _loadProfile();
               },
             ),
+          if (_isUploading)
+            const Padding(
+              padding: EdgeInsets.all(8),
+              child: SizedBox(
+                height: 20,
+                width: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              ),
+            ),
         ],
       ),
       body: SingleChildScrollView(
@@ -313,9 +418,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
             // Formulaire
             if (_isEditing)
-              _buildEditForm(provider, isDark) // ✅ Provider passé en paramètre
+              _buildEditForm(provider, isDark)
             else if (_isChangingPassword)
-              _buildPasswordForm(provider, isDark) // ✅ Provider passé en paramètre
+              _buildPasswordForm(provider, isDark)
             else
               _buildProfileInfo(profile, isDark),
 
@@ -330,20 +435,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  // ✅ Photo de profil compatible web
   Widget _buildProfilePhoto(Profile? profile, bool isDark) {
-    final imageUrl = _selectedImage != null
-        ? FileImage(_selectedImage!)
-        : (profile?.profilePhotoUrl != null
-            ? NetworkImage(profile!.profilePhotoUrl!)
-            : null as ImageProvider?);
+    // ✅ Afficher l'image de profil
+    ImageProvider? imageProvider;
+    
+    // ✅ Vérifier si une image est sélectionnée
+    if (_selectedImage != null) {
+      if (kIsWeb && _selectedImage is XFile) {
+        // ✅ Pour le web, on utilise NetworkImage avec l'URL du serveur
+        // ou on affiche l'icône par défaut car l'aperçu local n'est pas supporté
+        imageProvider = null;
+      } else if (_selectedImage is File) {
+        imageProvider = FileImage(_selectedImage as File);
+      }
+    }
+    
+    // ✅ Si pas d'image sélectionnée, utiliser la photo du profil
+    if (imageProvider == null && profile?.profilePhotoUrl != null) {
+      imageProvider = NetworkImage(profile!.profilePhotoUrl!);
+    }
 
     return Stack(
       children: [
         CircleAvatar(
           radius: 50,
           backgroundColor: Colors.grey.shade300,
-          backgroundImage: imageUrl,
-          child: imageUrl == null
+          backgroundImage: imageProvider,
+          child: imageProvider == null
               ? Text(
                   profile?.initials ?? 'U',
                   style: const TextStyle(
@@ -372,7 +491,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 size: 20,
                 color: Colors.white,
               ),
-              onPressed: _pickImage,
+              onPressed: _isUploading ? null : _pickImage,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(
                 minWidth: 36,
@@ -385,7 +504,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildEditForm(ProfileProvider provider, bool isDark) { // ✅ Provider comme paramètre
+  Widget _buildEditForm(ProfileProvider provider, bool isDark) {
     return Form(
       key: _formKey,
       child: Column(
@@ -462,7 +581,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildPasswordForm(ProfileProvider provider, bool isDark) { // ✅ Provider comme paramètre
+  Widget _buildPasswordForm(ProfileProvider provider, bool isDark) {
     return Column(
       children: [
         _buildTextField(
@@ -572,7 +691,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _buildInfoRow(
             'Membre depuis',
             profile?.createdAt != null 
-                ? profile!.createdAt.toString().substring(0, 10) 
+                ? _formatDate(profile!.createdAt) 
                 : 'N/A',
             Icons.calendar_today,
           ),
@@ -580,13 +699,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const Divider(),
             _buildInfoRow(
               'Dernière connexion',
-              profile!.lastLoginAt!.toString().substring(0, 16),
+              _formatDateTime(profile!.lastLoginAt!),
               Icons.login,
             ),
           ],
         ],
       ),
     );
+  }
+
+  // ✅ Méthodes de formatage
+  String _formatDate(DateTime date) {
+    return '${date.day.toString().padLeft(2, '0')}/'
+        '${date.month.toString().padLeft(2, '0')}/'
+        '${date.year}';
+  }
+
+  String _formatDateTime(DateTime date) {
+    return '${date.day.toString().padLeft(2, '0')}/'
+        '${date.month.toString().padLeft(2, '0')}/'
+        '${date.year} ${date.hour.toString().padLeft(2, '0')}:'
+        '${date.minute.toString().padLeft(2, '0')}';
   }
 
   Widget _buildInfoRow(String label, String value, IconData icon) {
@@ -630,6 +763,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     TextInputType? keyboardType,
     String? Function(String?)? validator,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    
     return TextFormField(
       controller: controller,
       obscureText: obscureText,
@@ -650,9 +785,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           borderRadius: BorderRadius.circular(12),
         ),
         filled: true,
-        fillColor: Theme.of(context).brightness == Brightness.dark
-            ? Colors.grey.shade800
-            : Colors.grey.shade50,
+        fillColor: isDark ? Colors.grey.shade800 : Colors.grey.shade50,
       ),
     );
   }

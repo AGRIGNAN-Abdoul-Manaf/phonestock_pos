@@ -18,17 +18,28 @@ dependencies:
   provider: ^6.1.1
   
   # Networking
-  http: ^1.1.0
+  http: ^1.2.0
   
   # Storage
   shared_preferences: ^2.2.2
   flutter_secure_storage: ^9.0.0
   
-  # Image Picker
+  # Image Picker (Web + Mobile)
   image_picker: ^1.0.7
+  file_picker: ^6.1.1      # ✅ Pour le Web
+  permission_handler: ^11.0.1
   
   # Utils
   intl: ^0.18.1
+  
+  # ✅ Pour les tokens JWT
+  jwt_decoder: ^2.0.1
+  
+  # ✅ Pour les animations et transitions
+  animations: ^2.0.11
+  
+  # ✅ Pour les icônes supplémentaires
+  cupertino_icons: ^1.0.6
 
 dev_dependencies:
   flutter_test:
@@ -38,14 +49,14 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   
-  # Assets (à décommenter quand les fichiers seront créés)
-  # assets:
-  #   - assets/images/
-  #   - assets/icons/
-  #   - assets/fonts/
-  #   - assets/animations/
+  # ✅ Assets
+  assets:
+    # - assets/images/
+    # - assets/icons/
+    # - assets/fonts/
+    # - assets/animations/
   
-  # Fonts (à décommenter quand les fichiers seront créés)
+  # ✅ Fonts
   # fonts:
   #   - family: Inter
   #     fonts:

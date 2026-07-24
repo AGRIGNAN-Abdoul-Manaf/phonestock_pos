@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../providers/product_provider.dart';
 import '../../models/product.dart';
@@ -32,15 +34,32 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   bool _isLoading = true;
   File? _selectedImage;
   String? _existingImage;
+  List<File> _additionalImages = [];
+  List<String> _existingAdditionalImages = [];
 
   @override
   void initState() {
     super.initState();
-    if (widget.productId != null) {
-      _loadProduct();
-    } else {
-      _isLoading = false;
-    }
+    
+    // ✅ Utiliser WidgetsBinding pour éviter setState pendant build
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _taxRateController.text = '18';
+      _minStockAlertController.text = '5';
+      
+      if (widget.productId == null) {
+        _skuController.text = _generateUniqueSku();
+        setState(() => _isLoading = false);
+      } else {
+        _loadProduct();
+      }
+    });
+  }
+
+  String _generateUniqueSku() {
+    final now = DateTime.now();
+    final timestamp = now.millisecondsSinceEpoch.toString().substring(6, 13);
+    final random = (100 + (999 - 100) * (now.microsecond / 1000000)).round();
+    return 'PRD-${timestamp}-${random.toString().padLeft(3, '0')}';
   }
 
   Future<void> _loadProduct() async {
@@ -64,11 +83,14 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       _brandId = product.brandId;
       _isActive = product.isActive;
       _existingImage = product.image;
+      if (product.images != null) {
+        _existingAdditionalImages = product.images!;
+      }
       
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     } catch (e) {
-      setState(() => _isLoading = false);
       if (mounted) {
+        setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Erreur: ${e.toString()}')),
         );
@@ -86,8 +108,67 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     });
   }
 
+  void _addAdditionalImage(File image) {
+    setState(() {
+      _additionalImages.add(image);
+    });
+  }
+
+  void _removeAdditionalImage(int index) {
+    setState(() {
+      if (index < _additionalImages.length) {
+        _additionalImages.removeAt(index);
+      } else {
+        final existingIndex = index - _additionalImages.length;
+        if (existingIndex < _existingAdditionalImages.length) {
+          _existingAdditionalImages.removeAt(existingIndex);
+        }
+      }
+    });
+  }
+
+  String _cleanNumber(String value) {
+    return value.replaceAll(RegExp(r'[.,\s]'), '');
+  }
+
+  bool _isSkuUnique(String sku) {
+    final provider = context.read<ProductProvider>();
+    return !provider.products.any(
+      (p) => p.sku.toLowerCase() == sku.toLowerCase() && p.id != widget.productId
+    );
+  }
+
   Future<void> _saveProduct() async {
-    if (!_formKey.currentState!.validate()) return;
+    // ✅ Vérifier les champs manquants
+    final errors = <String>[];
+    if (_nameController.text.trim().isEmpty) errors.add('Nom');
+    if (_skuController.text.trim().isEmpty) errors.add('SKU');
+    if (_purchasePriceController.text.trim().isEmpty) errors.add('Prix d\'achat');
+    if (_sellingPriceController.text.trim().isEmpty) errors.add('Prix de vente');
+    if (_stockQuantityController.text.trim().isEmpty) errors.add('Quantité');
+    if (_minStockAlertController.text.trim().isEmpty) errors.add('Alerte stock');
+    if (_taxRateController.text.trim().isEmpty) errors.add('TVA');
+    if (_categoryId == null) errors.add('Catégorie');
+    
+    if (!_formKey.currentState!.validate()) {
+      if (errors.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('⚠️ Champs manquants: ${errors.join(', ')}'),
+            backgroundColor: Colors.orange,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('⚠️ Veuillez corriger les erreurs dans le formulaire'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+      return;
+    }
 
     if (_categoryId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -96,10 +177,44 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       return;
     }
 
-    final purchasePrice = double.tryParse(_purchasePriceController.text.trim());
-    final sellingPrice = double.tryParse(_sellingPriceController.text.trim());
+    final sku = _skuController.text.trim();
+    if (!_isSkuUnique(sku)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('⚠️ Ce SKU existe déjà. Veuillez en choisir un autre.'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    final purchasePriceStr = _cleanNumber(_purchasePriceController.text);
+    final sellingPriceStr = _cleanNumber(_sellingPriceController.text);
     
-    if (purchasePrice != null && sellingPrice != null && sellingPrice < purchasePrice) {
+    final purchasePrice = double.tryParse(purchasePriceStr);
+    final sellingPrice = double.tryParse(sellingPriceStr);
+    
+    if (purchasePrice == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Veuillez entrer un prix d\'achat valide'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    
+    if (sellingPrice == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Veuillez entrer un prix de vente valide'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    
+    if (sellingPrice < purchasePrice) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Le prix de vente doit être supérieur au prix d\'achat'),
@@ -109,47 +224,92 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       return;
     }
 
-    final data = {
+    final stockQuantity = int.tryParse(_cleanNumber(_stockQuantityController.text)) ?? 0;
+    final minStockAlert = int.tryParse(_cleanNumber(_minStockAlertController.text)) ?? 5;
+    final taxRate = double.tryParse(_cleanNumber(_taxRateController.text)) ?? 18.0;
+
+    final barcode = _barcodeController.text.trim();
+    if (barcode.isNotEmpty) {
+      final provider = context.read<ProductProvider>();
+      final barcodeExists = provider.products.any(
+        (p) => p.barcode == barcode && p.id != widget.productId
+      );
+      if (barcodeExists) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('⚠️ Ce code-barres existe déjà.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+    }
+
+    final Map<String, dynamic> data = {
       'name': _nameController.text.trim(),
-      'sku': _skuController.text.trim(),
-      'barcode': _barcodeController.text.trim().isEmpty ? null : _barcodeController.text.trim(),
-      'description': _descriptionController.text.trim().isEmpty ? null : _descriptionController.text.trim(),
-      'category_id': _categoryId,
+      'sku': sku,
+      'barcode': barcode.isEmpty ? null : barcode,
+      'description': _descriptionController.text.trim().isEmpty 
+          ? null 
+          : _descriptionController.text.trim(),
+      'category_id': _categoryId!,
       'brand_id': _brandId,
       'purchase_price': purchasePrice,
       'selling_price': sellingPrice,
-      'stock_quantity': int.parse(_stockQuantityController.text.trim()),
-      'min_stock_alert': int.parse(_minStockAlertController.text.trim()),
-      'tax_rate': double.parse(_taxRateController.text.trim()),
+      'stock_quantity': stockQuantity,
+      'min_stock_alert': minStockAlert,
+      'tax_rate': taxRate,
       'is_active': _isActive,
     };
+
+    debugPrint('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    debugPrint('📤 ENVOI VERS API:');
+    data.forEach((key, value) {
+      debugPrint('   $key: $value (${value.runtimeType})');
+    });
+    debugPrint('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
     final provider = context.read<ProductProvider>();
     bool success;
 
-    if (widget.productId != null) {
-      success = await provider.updateProduct(widget.productId!, data);
-    } else {
-      success = await provider.createProduct(data);
-    }
+    try {
+      if (widget.productId != null) {
+        success = await provider.updateProduct(widget.productId!, data);
+      } else {
+        success = await provider.createProduct(data);
+      }
 
-    if (success && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(widget.productId != null
-              ? '✅ Produit mis à jour avec succès'
-              : '✅ Produit créé avec succès'),
-          backgroundColor: Colors.green,
-        ),
-      );
-      Navigator.pop(context, true);
-    } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(provider.error ?? '❌ Erreur lors de la sauvegarde'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      if (success && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(widget.productId != null
+                ? '✅ Produit mis à jour avec succès'
+                : '✅ Produit créé avec succès'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        if (mounted) Navigator.pop(context, true);
+      } else if (mounted) {
+        final errorMsg = provider.error ?? '❌ Erreur lors de la sauvegarde';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMsg, maxLines: 5),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('❌ Erreur: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur: ${e.toString()}', maxLines: 3),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
     }
   }
 
@@ -193,13 +353,16 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Image
+              // Image principale
               ImagePickerWidget(
                 label: 'Image du produit',
                 initialImage: _existingImage,
                 onImageSelected: _onImageSelected,
                 required: false,
               ),
+              const SizedBox(height: 16),
+
+              _buildAdditionalImagesSection(),
               const SizedBox(height: 16),
 
               // Nom
@@ -225,6 +388,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   if (value == null || value.isEmpty) {
                     return 'Le SKU est obligatoire';
                   }
+                  if (!_isSkuUnique(value)) {
+                    return 'Ce SKU existe déjà';
+                  }
                   return null;
                 },
               ),
@@ -249,42 +415,24 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Prix
+              // Prix - avec validation améliorée
               Row(
                 children: [
                   Expanded(
-                    child: _buildTextField(
-                      label: 'Prix achat *',
+                    child: _buildPriceField(
+                      label: "Prix d'achat *",
                       controller: _purchasePriceController,
                       icon: Icons.shopping_cart,
-                      keyboardType: TextInputType.number,
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Obligatoire';
-                        }
-                        if (double.tryParse(value) == null) {
-                          return 'Entrez un nombre valide';
-                        }
-                        return null;
-                      },
+                      hint: 'Ex: 650000',
                     ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
-                    child: _buildTextField(
-                      label: 'Prix vente *',
+                    child: _buildPriceField(
+                      label: 'Prix de vente *',
                       controller: _sellingPriceController,
                       icon: Icons.attach_money,
-                      keyboardType: TextInputType.number,
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Obligatoire';
-                        }
-                        if (double.tryParse(value) == null) {
-                          return 'Entrez un nombre valide';
-                        }
-                        return null;
-                      },
+                      hint: 'Ex: 850000',
                     ),
                   ),
                 ],
@@ -295,38 +443,20 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: _buildTextField(
+                    child: _buildNumberField(
                       label: 'Quantité *',
                       controller: _stockQuantityController,
                       icon: Icons.inventory,
-                      keyboardType: TextInputType.number,
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Obligatoire';
-                        }
-                        if (int.tryParse(value) == null) {
-                          return 'Entrez un nombre valide';
-                        }
-                        return null;
-                      },
+                      hint: '0',
                     ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
-                    child: _buildTextField(
+                    child: _buildNumberField(
                       label: 'Alerte stock',
                       controller: _minStockAlertController,
                       icon: Icons.warning,
-                      keyboardType: TextInputType.number,
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Obligatoire';
-                        }
-                        if (int.tryParse(value) == null) {
-                          return 'Entrez un nombre valide';
-                        }
-                        return null;
-                      },
+                      hint: '5',
                     ),
                   ),
                 ],
@@ -334,20 +464,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               const SizedBox(height: 16),
 
               // TVA
-              _buildTextField(
+              _buildNumberField(
                 label: 'TVA (%)',
                 controller: _taxRateController,
                 icon: Icons.percent,
-                keyboardType: TextInputType.number,
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Obligatoire';
-                  }
-                  if (double.tryParse(value) == null) {
-                    return 'Entrez un nombre valide';
-                  }
-                  return null;
-                },
+                hint: '18',
               ),
               const SizedBox(height: 16),
 
@@ -415,6 +536,263 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     );
   }
 
+  // ✅ Champ de prix avec validation améliorée
+  Widget _buildPriceField({
+    required String label,
+    required TextEditingController controller,
+    required IconData icon,
+    String? hint,
+  }) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: TextInputType.number,
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,\s]')),
+      ],
+      validator: (value) {
+        if (value == null || value.trim().isEmpty) {
+          return '$label est obligatoire';
+        }
+        final cleaned = _cleanNumber(value);
+        if (cleaned.isEmpty || double.tryParse(cleaned) == null) {
+          return 'Entrez un nombre valide (ex: 650000)';
+        }
+        final parsed = double.tryParse(cleaned);
+        if (parsed != null && parsed < 0) {
+          return 'Le prix doit être supérieur à 0';
+        }
+        return null;
+      },
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        prefixIcon: Icon(icon),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        filled: true,
+        fillColor: Theme.of(context).brightness == Brightness.dark
+            ? Colors.grey.shade800
+            : Colors.grey.shade50,
+        errorMaxLines: 2,
+      ),
+    );
+  }
+
+  // ✅ Champ de nombre avec validation améliorée
+  Widget _buildNumberField({
+    required String label,
+    required TextEditingController controller,
+    required IconData icon,
+    String? hint,
+  }) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: TextInputType.number,
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9\s]')),
+      ],
+      validator: (value) {
+        if (value == null || value.trim().isEmpty) {
+          return '$label est obligatoire';
+        }
+        final cleaned = _cleanNumber(value);
+        if (cleaned.isEmpty) {
+          return 'Entrez un nombre valide';
+        }
+        final parsed = int.tryParse(cleaned);
+        if (parsed == null) {
+          return 'Entrez un nombre entier valide';
+        }
+        if (parsed < 0) {
+          return 'La valeur doit être supérieure ou égale à 0';
+        }
+        return null;
+      },
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        prefixIcon: Icon(icon),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        filled: true,
+        fillColor: Theme.of(context).brightness == Brightness.dark
+            ? Colors.grey.shade800
+            : Colors.grey.shade50,
+        errorMaxLines: 2,
+      ),
+    );
+  }
+
+  // ✅ Section Images supplémentaires
+  Widget _buildAdditionalImagesSection() {
+    final allImages = _additionalImages.length + _existingAdditionalImages.length;
+    
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Text(
+              'Images supplémentaires',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: () => _showImagePickerDialog(),
+              icon: const Icon(Icons.add_photo_alternate),
+              label: const Text('Ajouter'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (allImages > 0)
+          SizedBox(
+            height: 80,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: allImages,
+              itemBuilder: (context, index) {
+                final isExisting = index >= _additionalImages.length;
+                final image = isExisting 
+                    ? _existingAdditionalImages[index - _additionalImages.length]
+                    : _additionalImages[index];
+                
+                return Stack(
+                  children: [
+                    Container(
+                      width: 80,
+                      height: 80,
+                      margin: const EdgeInsets.only(right: 8),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        image: DecorationImage(
+                          image: _getImageProvider(image, isExisting),
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 0,
+                      right: 8,
+                      child: CircleAvatar(
+                        radius: 12,
+                        backgroundColor: Colors.red,
+                        child: IconButton(
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(Icons.close, size: 16, color: Colors.white),
+                          onPressed: () => _removeAdditionalImage(index),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          )
+        else
+          Container(
+            height: 60,
+            decoration: BoxDecoration(
+              border: Border.all(color: Colors.grey.shade300),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Center(
+              child: Text(
+                'Aucune image supplémentaire',
+                style: TextStyle(color: Colors.grey),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ✅ Méthode pour obtenir l'image (Web compatible)
+  ImageProvider _getImageProvider(dynamic image, bool isExisting) {
+    if (isExisting && image is String) {
+      return NetworkImage('http://localhost:8000/storage/$image');
+    } else if (!isExisting && image is File) {
+      if (kIsWeb) {
+        return const AssetImage('assets/placeholder.png');
+      } else {
+        return FileImage(image);
+      }
+    }
+    return const AssetImage('assets/placeholder.png');
+  }
+
+  void _showImagePickerDialog() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Ajouter une image',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _buildImageOption(
+                    icon: Icons.photo_library,
+                    label: 'Galerie',
+                    onTap: () {
+                      Navigator.pop(context);
+                    },
+                  ),
+                  if (!kIsWeb)
+                    _buildImageOption(
+                      icon: Icons.camera_alt,
+                      label: 'Appareil photo',
+                      onTap: () {
+                        Navigator.pop(context);
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImageOption({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+        decoration: BoxDecoration(
+          color: Colors.grey.shade100,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, size: 40, color: const Color(0xFF2563EB)),
+            const SizedBox(height: 8),
+            Text(label),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ✅ Texte simple
   Widget _buildTextField({
     required String label,
     required TextEditingController controller,
@@ -484,7 +862,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     return DropdownButtonFormField<int>(
       value: _brandId,
       decoration: InputDecoration(
-        labelText: 'Marque',
+        labelText: 'Marque *',
         prefixIcon: const Icon(Icons.branding_watermark),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -506,6 +884,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       ],
       onChanged: (value) {
         setState(() => _brandId = value);
+      },
+      validator: (value) {
+        if (value == null) {
+          return 'Sélectionnez une marque';
+        }
+        return null;
       },
     );
   }
@@ -533,7 +917,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       backgroundColor: Colors.green,
                     ),
                   );
-                  Navigator.pop(context, true);
+                  if (mounted) Navigator.pop(context, true);
                 }
               }
             },

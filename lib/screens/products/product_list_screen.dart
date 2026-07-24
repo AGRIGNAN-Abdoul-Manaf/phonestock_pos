@@ -17,6 +17,7 @@ class ProductListScreen extends StatefulWidget {
 class _ProductListScreenState extends State<ProductListScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  bool _isGridView = true;
   
   @override
   void initState() {
@@ -58,6 +59,12 @@ class _ProductListScreenState extends State<ProductListScreen> {
     }
   }
 
+  void _toggleViewMode() {
+    setState(() {
+      _isGridView = !_isGridView;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -71,6 +78,21 @@ class _ProductListScreenState extends State<ProductListScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
         actions: [
+          // ✅ Compteur de produits
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Center(
+              child: Text(
+                '${productProvider.totalCount}',
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400),
+              ),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.view_list),
+            onPressed: _toggleViewMode,
+            tooltip: 'Changer de vue',
+          ),
           IconButton(
             icon: const Icon(Icons.filter_list),
             onPressed: _showFilterDialog,
@@ -209,20 +231,47 @@ class _ProductListScreenState extends State<ProductListScreen> {
           }
           return false;
         },
-        child: ListView.builder(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          itemCount: provider.products.length + (provider.hasMore ? 1 : 0),
-          itemBuilder: (context, index) {
-            if (index == provider.products.length) {
-              return const Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
-            return _buildProductCard(context, provider.products[index]);
-          },
-        ),
+        child: _isGridView
+            ? _buildGridView(provider)
+            : _buildListView(provider),
       ),
+    );
+  }
+
+  // ✅ Vue en grille
+  Widget _buildGridView(ProductProvider provider) {
+    return GridView.builder(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        childAspectRatio: 0.75,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+      ),
+      itemCount: provider.products.length + (provider.hasMore ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == provider.products.length) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        return _buildProductCard(context, provider.products[index]);
+      },
+    );
+  }
+
+  // ✅ Vue en liste
+  Widget _buildListView(ProductProvider provider) {
+    return ListView.builder(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      itemCount: provider.products.length + (provider.hasMore ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == provider.products.length) {
+          return const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        return _buildProductCard(context, provider.products[index]);
+      },
     );
   }
 

@@ -9,6 +9,34 @@ class ProductService {
   final ApiService _apiService = ApiService();
   static const String baseUrl = 'http://localhost:8000/api';
 
+  // ✅ AJOUT : Récupérer un produit par son ID
+  Future<Product> getProductById(int id) async {
+    try {
+      final token = await _apiService.getToken();
+      
+      final response = await http.get(
+        Uri.parse('$baseUrl/products/$id'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+      ).timeout(const Duration(seconds: 30));
+
+      final data = jsonDecode(response.body);
+      
+      if (response.statusCode == 200) {
+        return Product.fromJson(data['data']);
+      } else if (response.statusCode == 404) {
+        throw Exception('Produit non trouvé');
+      } else {
+        throw Exception(data['message'] ?? 'Erreur lors du chargement du produit');
+      }
+    } catch (e) {
+      throw Exception('Erreur de connexion: ${e.toString()}');
+    }
+  }
+
   // Récupérer les produits avec filtres
   Future<ProductResponse> getProducts([ProductFilters? filters]) async {
     try {
@@ -82,30 +110,9 @@ class ProductService {
     }
   }
 
-  // Récupérer un produit
+  // Récupérer un produit (alias de getProductById)
   Future<Product> getProduct(int id) async {
-    try {
-      final token = await _apiService.getToken();
-      
-      final response = await http.get(
-        Uri.parse('$baseUrl/products/$id'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-      ).timeout(const Duration(seconds: 30));
-
-      final data = jsonDecode(response.body);
-      
-      if (response.statusCode == 200) {
-        return Product.fromJson(data['data']);
-      } else {
-        throw Exception(data['message'] ?? 'Produit non trouvé');
-      }
-    } catch (e) {
-      throw Exception('Erreur de connexion: ${e.toString()}');
-    }
+    return getProductById(id);
   }
 
   // Mettre à jour un produit
@@ -162,7 +169,7 @@ class ProductService {
         },
       ).timeout(const Duration(seconds: 30));
 
-      if (response.statusCode != 200) {
+      if (response.statusCode != 200 && response.statusCode != 204) {
         final data = jsonDecode(response.body);
         throw Exception(data['message'] ?? 'Erreur lors de la suppression');
       }

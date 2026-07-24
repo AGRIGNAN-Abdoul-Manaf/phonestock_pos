@@ -1,3 +1,5 @@
+// lib/models/report.dart
+
 class DailyReport {
   final String date;
   final int totalSales;
@@ -30,13 +32,23 @@ class DailyReport {
       totalDiscount: (json['total_discount'] ?? 0).toDouble(),
       averageSale: (json['average_sale'] ?? 0).toDouble(),
       paymentMethods: (json['payment_methods'] as Map? ?? {}).map(
-        (key, value) => MapEntry(key, PaymentMethodReport.fromJson(value)),
+        (key, value) => MapEntry(
+          key, 
+          value is Map<String, dynamic> 
+              ? PaymentMethodReport.fromJson(value) 
+              : PaymentMethodReport(count: 0, amount: 0)
+        ),
       ),
       topProducts: (json['top_products'] as List? ?? [])
-          .map((e) => TopProduct.fromJson(e))
+          .map((e) => e is Map<String, dynamic> ? TopProduct.fromJson(e) : TopProduct(product: '', totalSold: 0, totalRevenue: 0, price: 0))
           .toList(),
       salesByHour: (json['sales_by_hour'] as Map? ?? {}).map(
-        (key, value) => MapEntry(key, SalesByHour.fromJson(value)),
+        (key, value) => MapEntry(
+          key, 
+          value is Map<String, dynamic> 
+              ? SalesByHour.fromJson(value) 
+              : SalesByHour(count: 0, revenue: 0)
+        ),
       ),
     );
   }
@@ -77,13 +89,23 @@ class WeeklyReport {
       totalDiscount: (json['total_discount'] ?? 0).toDouble(),
       averageDaily: (json['average_daily'] ?? 0).toDouble(),
       dailyBreakdown: (json['daily_breakdown'] as Map? ?? {}).map(
-        (key, value) => MapEntry(key, DailyBreakdown.fromJson(value)),
+        (key, value) => MapEntry(
+          key, 
+          value is Map<String, dynamic> 
+              ? DailyBreakdown.fromJson(value) 
+              : DailyBreakdown(count: 0, revenue: 0)
+        ),
       ),
       topProducts: (json['top_products'] as List? ?? [])
-          .map((e) => TopProduct.fromJson(e))
+          .map((e) => e is Map<String, dynamic> ? TopProduct.fromJson(e) : TopProduct(product: '', totalSold: 0, totalRevenue: 0, price: 0))
           .toList(),
       paymentMethods: (json['payment_methods'] as Map? ?? {}).map(
-        (key, value) => MapEntry(key, PaymentMethodReport.fromJson(value)),
+        (key, value) => MapEntry(
+          key, 
+          value is Map<String, dynamic> 
+              ? PaymentMethodReport.fromJson(value) 
+              : PaymentMethodReport(count: 0, amount: 0)
+        ),
       ),
     );
   }
@@ -129,16 +151,26 @@ class MonthlyReport {
       totalDiscount: (json['total_discount'] ?? 0).toDouble(),
       averageDaily: (json['average_daily'] ?? 0).toDouble(),
       dailyBreakdown: (json['daily_breakdown'] as Map? ?? {}).map(
-        (key, value) => MapEntry(key, DailyBreakdown.fromJson(value)),
+        (key, value) => MapEntry(
+          key, 
+          value is Map<String, dynamic> 
+              ? DailyBreakdown.fromJson(value) 
+              : DailyBreakdown(count: 0, revenue: 0)
+        ),
       ),
       topProducts: (json['top_products'] as List? ?? [])
-          .map((e) => TopProduct.fromJson(e))
+          .map((e) => e is Map<String, dynamic> ? TopProduct.fromJson(e) : TopProduct(product: '', totalSold: 0, totalRevenue: 0, price: 0))
           .toList(),
       topCustomers: (json['top_customers'] as List? ?? [])
-          .map((e) => TopCustomer.fromJson(e))
+          .map((e) => e is Map<String, dynamic> ? TopCustomer.fromJson(e) : TopCustomer(customer: '', totalPurchases: 0, totalSpent: 0))
           .toList(),
       paymentMethods: (json['payment_methods'] as Map? ?? {}).map(
-        (key, value) => MapEntry(key, PaymentMethodReport.fromJson(value)),
+        (key, value) => MapEntry(
+          key, 
+          value is Map<String, dynamic> 
+              ? PaymentMethodReport.fromJson(value) 
+              : PaymentMethodReport(count: 0, amount: 0)
+        ),
       ),
     );
   }
@@ -175,21 +207,32 @@ class YearlyReport {
       totalTax: (json['total_tax'] ?? 0).toDouble(),
       totalDiscount: (json['total_discount'] ?? 0).toDouble(),
       monthlyBreakdown: (json['monthly_breakdown'] as Map? ?? {}).map(
-        (key, value) => MapEntry(key, MonthlyBreakdown.fromJson(value)),
+        (key, value) => MapEntry(
+          key, 
+          value is Map<String, dynamic> 
+              ? MonthlyBreakdown.fromJson(value) 
+              : MonthlyBreakdown(count: 0, revenue: 0)
+        ),
       ),
       quarterlyBreakdown: (json['quarterly_breakdown'] as Map? ?? {}).map(
-        (key, value) => MapEntry(key, QuarterlyBreakdown.fromJson(value)),
+        (key, value) => MapEntry(
+          key, 
+          value is Map<String, dynamic> 
+              ? QuarterlyBreakdown.fromJson(value) 
+              : QuarterlyBreakdown(count: 0, revenue: 0)
+        ),
       ),
       topProducts: (json['top_products'] as List? ?? [])
-          .map((e) => TopProduct.fromJson(e))
+          .map((e) => e is Map<String, dynamic> ? TopProduct.fromJson(e) : TopProduct(product: '', totalSold: 0, totalRevenue: 0, price: 0))
           .toList(),
       topCustomers: (json['top_customers'] as List? ?? [])
-          .map((e) => TopCustomer.fromJson(e))
+          .map((e) => e is Map<String, dynamic> ? TopCustomer.fromJson(e) : TopCustomer(customer: '', totalPurchases: 0, totalSpent: 0))
           .toList(),
     );
   }
 }
 
+// ✅ TOP PRODUCT - CORRIGÉ
 class TopProduct {
   final String product;
   final String? sku;
@@ -207,10 +250,10 @@ class TopProduct {
 
   factory TopProduct.fromJson(Map<String, dynamic> json) {
     return TopProduct(
-      product: json['product'] ?? '',
+      product: json['product'] ?? json['name'] ?? '',
       sku: json['sku'],
-      totalSold: json['total_sold'] ?? 0,
-      totalRevenue: (json['total_revenue'] ?? 0).toDouble(),
+      totalSold: json['total_sold'] ?? json['quantity'] ?? 0,
+      totalRevenue: (json['total_revenue'] ?? json['revenue'] ?? 0).toDouble(),
       price: (json['price'] ?? 0).toDouble(),
     );
   }
@@ -231,10 +274,10 @@ class TopCustomer {
 
   factory TopCustomer.fromJson(Map<String, dynamic> json) {
     return TopCustomer(
-      customer: json['customer'] ?? '',
+      customer: json['customer'] ?? json['name'] ?? '',
       phone: json['phone'],
-      totalPurchases: json['total_purchases'] ?? 0,
-      totalSpent: (json['total_spent'] ?? 0).toDouble(),
+      totalPurchases: json['total_purchases'] ?? json['count'] ?? 0,
+      totalSpent: (json['total_spent'] ?? json['amount'] ?? 0).toDouble(),
     );
   }
 }
@@ -349,10 +392,11 @@ class ProfitAnalysis {
 
   factory ProfitAnalysis.fromJson(Map<String, dynamic> json) {
     final data = json['data'] ?? json;
+    final period = data['period'] ?? {};
     return ProfitAnalysis(
-      startDate: data['period']['start_date'] ?? '',
-      endDate: data['period']['end_date'] ?? '',
-      period: data['period']['period'] ?? '',
+      startDate: period['start_date'] ?? '',
+      endDate: period['end_date'] ?? '',
+      period: period['period'] ?? '',
       totalRevenue: (data['total_revenue'] ?? 0).toDouble(),
       costOfGoods: (data['cost_of_goods'] ?? 0).toDouble(),
       profit: (data['profit'] ?? 0).toDouble(),

@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+
 class Supplier {
   final int id;
   final String name;
@@ -38,12 +40,49 @@ class Supplier {
   });
 
   String get displayName => contactPerson != null ? '$name (${contactPerson})' : name;
+  String get initials => name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'S';
+
+  // ✅ Méthodes sécurisées
+  static int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed ?? 0;
+    }
+    return 0;
+  }
+
+  static double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) {
+      final cleaned = value.replaceAll(',', '.').trim();
+      final parsed = double.tryParse(cleaned);
+      return parsed ?? 0.0;
+    }
+    return 0.0;
+  }
+
+  static DateTime _toDateTime(dynamic value) {
+    if (value == null) return DateTime.now();
+    if (value is DateTime) return value;
+    if (value is String) {
+      try {
+        return DateTime.parse(value);
+      } catch (e) {
+        return DateTime.now();
+      }
+    }
+    return DateTime.now();
+  }
 
   factory Supplier.fromJson(Map<String, dynamic> json) {
     return Supplier(
-      id: json['id'] ?? 0,
+      id: _toInt(json['id']),
       name: json['name'] ?? '',
-      contactPerson: json['contact_person'],
+      contactPerson: json['contact_person'] ?? json['contact_name'],
       email: json['email'],
       phone: json['phone'] ?? '',
       address: json['address'],
@@ -52,14 +91,12 @@ class Supplier {
       taxNumber: json['tax_number'],
       notes: json['notes'],
       isActive: json['is_active'] ?? true,
-      createdAt: DateTime.parse(json['created_at'] ?? DateTime.now().toIso8601String()),
-      updatedAt: DateTime.parse(json['updated_at'] ?? DateTime.now().toIso8601String()),
-      totalDeliveries: json['total_deliveries'],
-      totalProducts: json['total_products'],
-      totalValue: json['total_value']?.toDouble(),
-      lastDelivery: json['last_delivery'] != null 
-          ? DateTime.parse(json['last_delivery']) 
-          : null,
+      createdAt: _toDateTime(json['created_at']),
+      updatedAt: _toDateTime(json['updated_at']),
+      totalDeliveries: json['total_deliveries'] != null ? _toInt(json['total_deliveries']) : null,
+      totalProducts: json['total_products'] != null ? _toInt(json['total_products']) : null,
+      totalValue: json['total_value'] != null ? _toDouble(json['total_value']) : null,
+      lastDelivery: json['last_delivery'] != null ? _toDateTime(json['last_delivery']) : null,
     );
   }
 
@@ -94,13 +131,35 @@ class SupplierStats {
     required this.totalValue,
   });
 
+  static int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed ?? 0;
+    }
+    return 0;
+  }
+
+  static double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) {
+      final cleaned = value.replaceAll(',', '.').trim();
+      final parsed = double.tryParse(cleaned);
+      return parsed ?? 0.0;
+    }
+    return 0.0;
+  }
+
   factory SupplierStats.fromJson(Map<String, dynamic> json) {
     return SupplierStats(
-      total: json['total'] ?? 0,
-      active: json['active'] ?? 0,
-      inactive: json['inactive'] ?? 0,
-      totalDeliveries: json['total_deliveries'] ?? 0,
-      totalValue: (json['total_value'] ?? 0).toDouble(),
+      total: _toInt(json['total']),
+      active: _toInt(json['active']),
+      inactive: _toInt(json['inactive']),
+      totalDeliveries: _toInt(json['total_deliveries']),
+      totalValue: _toDouble(json['total_value']),
     );
   }
 }
@@ -126,16 +185,55 @@ class SupplierDelivery {
     required this.createdAt,
   });
 
+  static int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed ?? 0;
+    }
+    return 0;
+  }
+
+  static double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) {
+      final cleaned = value.replaceAll(',', '.').trim();
+      final parsed = double.tryParse(cleaned);
+      return parsed ?? 0.0;
+    }
+    return 0.0;
+  }
+
+  static DateTime _toDateTime(dynamic value) {
+    if (value == null) return DateTime.now();
+    if (value is DateTime) return value;
+    if (value is String) {
+      try {
+        return DateTime.parse(value);
+      } catch (e) {
+        return DateTime.now();
+      }
+    }
+    return DateTime.now();
+  }
+
   factory SupplierDelivery.fromJson(Map<String, dynamic> json) {
+    final product = json['product'] ?? {};
+    final quantity = _toInt(json['quantity']);
+    final unitPrice = _toDouble(product['purchase_price'] ?? product['unit_price']);
+    
     return SupplierDelivery(
-      id: json['id'] ?? 0,
-      productName: json['product']?['name'] ?? 'Produit',
-      quantity: json['quantity'] ?? 0,
-      unitPrice: json['product']?['purchase_price']?.toDouble() ?? 0,
-      totalPrice: (json['quantity'] ?? 0) * (json['product']?['purchase_price']?.toDouble() ?? 0),
+      id: _toInt(json['id']),
+      productName: product['name'] ?? 'Produit',
+      quantity: quantity,
+      unitPrice: unitPrice,
+      totalPrice: quantity * unitPrice,
       notes: json['notes'],
-      userName: json['user']?['name'],
-      createdAt: DateTime.parse(json['created_at'] ?? DateTime.now().toIso8601String()),
+      userName: json['user']?['name'] ?? json['user_name'],
+      createdAt: _toDateTime(json['created_at']),
     );
   }
 }

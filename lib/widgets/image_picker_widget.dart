@@ -1,12 +1,16 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 
 class ImagePickerWidget extends StatefulWidget {
   final Function(File? image) onImageSelected;
   final String? initialImage;
   final String? label;
   final bool required;
+  final String? baseUrl;
 
   const ImagePickerWidget({
     super.key,
@@ -14,6 +18,7 @@ class ImagePickerWidget extends StatefulWidget {
     this.initialImage,
     this.label,
     this.required = false,
+    this.baseUrl = 'http://localhost:8000/storage/',
   });
 
   @override
@@ -23,29 +28,75 @@ class ImagePickerWidget extends StatefulWidget {
 class _ImagePickerWidgetState extends State<ImagePickerWidget> {
   final ImagePicker _picker = ImagePicker();
   File? _selectedImage;
+  Uint8List? _webImageBytes; // ✅ Pour le Web
   bool _isLoading = false;
+  String? _imageUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialImage != null && widget.initialImage!.isNotEmpty) {
+      _imageUrl = '${widget.baseUrl}${widget.initialImage}';
+    }
+  }
 
   Future<void> _pickImage(ImageSource source) async {
     setState(() => _isLoading = true);
 
     try {
-      final XFile? image = await _picker.pickImage(
-        source: source,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 80,
-      );
+      if (kIsWeb) {
+        // ✅ WEB : Utiliser file_picker
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.image,
+          allowMultiple: false,
+          withData: true, // Important pour Web
+        );
 
-      if (image != null) {
-        setState(() {
-          _selectedImage = File(image.path);
-        });
-        widget.onImageSelected(_selectedImage);
+        if (result != null && result.files.isNotEmpty) {
+          final file = result.files.first;
+
+          if (file.bytes != null) {
+            setState(() {
+              _webImageBytes = file.bytes;
+              _selectedImage = null;
+              _imageUrl = null;
+            });
+
+            // ✅ Créer un File fictif pour la compatibilité
+            final tempFile = File(file.name);
+            widget.onImageSelected(tempFile);
+          }
+        }
+      } else {
+        // ✅ MOBILE / DESKTOP : Utiliser image_picker
+        final XFile? image = await _picker.pickImage(
+          source: source,
+          maxWidth: 1024,
+          maxHeight: 1024,
+          imageQuality: 80,
+        );
+
+        if (image != null) {
+          setState(() {
+            _selectedImage = File(image.path);
+            _webImageBytes = null;
+            _imageUrl = null;
+          });
+          widget.onImageSelected(_selectedImage);
+        }
       }
     } catch (e) {
-      print('❌ Erreur sélection image: $e');
+      debugPrint('❌ Erreur sélection image: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -61,7 +112,10 @@ class _ImagePickerWidgetState extends State<ImagePickerWidget> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Choisir une image', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const Text(
+                'Choisir une image',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -74,14 +128,15 @@ class _ImagePickerWidgetState extends State<ImagePickerWidget> {
                       _pickImage(ImageSource.gallery);
                     },
                   ),
-                  _buildSourceOption(
-                    icon: Icons.camera_alt,
-                    label: 'Appareil photo',
-                    onTap: () {
-                      Navigator.pop(context);
-                      _pickImage(ImageSource.camera);
-                    },
-                  ),
+                  if (!kIsWeb) // ✅ Cacher caméra sur Web
+                    _buildSourceOption(
+                      icon: Icons.camera_alt,
+                      label: 'Appareil photo',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _pickImage(ImageSource.camera);
+                      },
+                    ),
                 ],
               ),
             ],
@@ -116,15 +171,39 @@ class _ImagePickerWidgetState extends State<ImagePickerWidget> {
     );
   }
 
+  void _removeImage() {
+    setState(() {
+      _selectedImage = null;
+      _webImageBytes = null;
+      _imageUrl = null;
+    });
+    widget.onImageSelected(null);
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hasImage = _selectedImage != null || 
+                     _webImageBytes != null || 
+                     (_imageUrl != null && _imageUrl!.isNotEmpty);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (widget.label != null) ...[
-          Text(widget.label!, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+          Row(
+            children: [
+              Text(
+                widget.label!,
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+              if (widget.required)
+                const Text(
+                  ' *',
+                  style: TextStyle(color: Colors.red),
+                ),
+            ],
+          ),
           const SizedBox(height: 8),
         ],
         InkWell(
@@ -136,24 +215,25 @@ class _ImagePickerWidgetState extends State<ImagePickerWidget> {
             decoration: BoxDecoration(
               color: isDark ? Colors.grey.shade800 : Colors.grey.shade100,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: isDark ? Colors.grey.shade700 : Colors.grey.shade300),
-              image: _selectedImage != null
-                  ? DecorationImage(image: FileImage(_selectedImage!), fit: BoxFit.cover)
-                  : null,
+              border: Border.all(
+                color: hasImage ? Colors.blue.shade300 : (isDark ? Colors.grey.shade700 : Colors.grey.shade300),
+                width: hasImage ? 2 : 1,
+              ),
+              image: _getDecorationImage(),
             ),
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _selectedImage == null
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.add_photo_alternate, size: 48, color: Colors.grey.shade400),
-                            const SizedBox(height: 8),
-                            Text('Touchez pour ajouter une image', style: TextStyle(color: Colors.grey.shade600)),
-                          ],
-                        ),
-                      )
+                ? const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        CircularProgressIndicator(strokeWidth: 2),
+                        SizedBox(height: 8),
+                        Text('Chargement...'),
+                      ],
+                    ),
+                  )
+                : !hasImage
+                    ? _buildPlaceholder()
                     : Stack(
                         children: [
                           Positioned(
@@ -166,12 +246,7 @@ class _ImagePickerWidgetState extends State<ImagePickerWidget> {
                               ),
                               child: IconButton(
                                 icon: const Icon(Icons.close, color: Colors.white, size: 20),
-                                onPressed: () {
-                                  setState(() {
-                                    _selectedImage = null;
-                                  });
-                                  widget.onImageSelected(null);
-                                },
+                                onPressed: _removeImage,
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                               ),
@@ -182,6 +257,62 @@ class _ImagePickerWidgetState extends State<ImagePickerWidget> {
           ),
         ),
       ],
+    );
+  }
+
+  DecorationImage? _getDecorationImage() {
+    // ✅ Image depuis le serveur
+    if (_imageUrl != null && _imageUrl!.isNotEmpty) {
+      return DecorationImage(
+        image: NetworkImage(_imageUrl!),
+        fit: BoxFit.cover,
+      );
+    }
+
+    // ✅ Image Web (bytes)
+    if (_webImageBytes != null) {
+      return DecorationImage(
+        image: MemoryImage(_webImageBytes!),
+        fit: BoxFit.cover,
+      );
+    }
+
+    // ✅ Image Mobile (File)
+    if (_selectedImage != null) {
+      return DecorationImage(
+        image: FileImage(_selectedImage!),
+        fit: BoxFit.cover,
+      );
+    }
+
+    return null;
+  }
+
+  Widget _buildPlaceholder() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.add_photo_alternate,
+            size: 48,
+            color: Colors.grey.shade400,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Touchez pour ajouter une image',
+            style: TextStyle(color: Colors.grey.shade600),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'JPG, PNG (max 1MB)',
+            style: TextStyle(
+              fontSize: 11,
+              color: Colors.grey.shade400,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

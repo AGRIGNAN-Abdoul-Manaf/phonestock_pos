@@ -316,7 +316,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // ✅ SECTION ACCÈS RAPIDE AVEC NAVIGATION VERS "PLUS"
+  // ✅ SECTION ACCÈS RAPIDE AVEC NAVIGATION VERS "PLUS" - CORRIGÉE
   Widget _buildQuickAccess() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -386,31 +386,10 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // ✅ MÉTHODE DE NAVIGATION VERS LE MENU "PLUS"
+  // ✅ MÉTHODE DE NAVIGATION VERS LE MENU "PLUS" - CORRIGÉE
   void _navigateToPlusMenu() {
-    // Récupérer le contexte de navigation principal
-    final context = this.context;
-    
-    // Chercher le Scaffold parent qui contient le BottomNavigationBar
-    // On utilise une approche différente : on notifie le parent via un callback
-    // ou on utilise un GlobalKey
-    
-    // Solution 1: Utiliser un GlobalKey pour le State de MainNavigationScreen
-    // Solution 2: Utiliser un Provider pour changer l'index
-    // Solution 3: Utiliser un événement
-    
-    // Pour l'instant, on affiche un message et on navigue vers le dashboard
-    // qui est le conteneur principal
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('🔽 Cliquez sur "Plus" dans la barre de navigation en bas'),
-        duration: Duration(seconds: 3),
-        backgroundColor: Color(0xFF2563EB),
-      ),
-    );
-    
-    // Alternative: Naviguer vers une page "Plus" dédiée
-    // Navigator.pushNamed(context, '/plus-menu');
+    // ✅ Naviguer directement vers la page "Plus"
+    Navigator.pushNamed(context, '/plus-menu');
   }
 
   Widget _buildQuickChip(String label, IconData icon, Color color, VoidCallback onTap) {

@@ -3,8 +3,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
-  // ✅ Essayer différentes URLs
-  static const String baseUrl = 'http://127.0.0.1:8000/api';
+  // ✅ URL de base sans slash à la fin
+  static const String baseUrl = 'http://192.168.1.75:8000/api';
   // static const String baseUrl = 'http://localhost:8000/api';
   // static const String baseUrl = 'http://192.168.1.100:8000/api';
   
@@ -18,6 +18,20 @@ class ApiService {
       'Accept': 'application/json',
       if (token != null) 'Authorization': 'Bearer $token',
     };
+  }
+
+  // ✅ Méthode utilitaire pour nettoyer l'endpoint (supprimer les slashs en trop)
+  String _cleanEndpoint(String endpoint) {
+    String clean = endpoint;
+    // Supprimer le slash au début s'il existe
+    if (clean.startsWith('/')) {
+      clean = clean.substring(1);
+    }
+    // Supprimer le slash à la fin s'il existe
+    if (clean.endsWith('/')) {
+      clean = clean.substring(0, clean.length - 1);
+    }
+    return clean;
   }
 
   // ============================================
@@ -72,11 +86,12 @@ class ApiService {
   Future<Map<String, dynamic>> register(Map<String, dynamic> data) async {
     try {
       print('📤 [API] Envoi requête inscription...');
-      print('📤 [API] URL: $baseUrl/register');
+      final url = Uri.parse('$baseUrl/${_cleanEndpoint('register')}');
+      print('📤 [API] URL: $url');
       print('📤 [API] Data: $data');
       
       final response = await http.post(
-        Uri.parse('$baseUrl/register'),
+        url,
         headers: _headers(),
         body: jsonEncode(data),
       ).timeout(const Duration(seconds: 10));
@@ -110,10 +125,11 @@ class ApiService {
   Future<Map<String, dynamic>> login(String email, String password) async {
     try {
       print('📤 [API] Tentative de connexion pour: $email');
-      print('📤 [API] URL: $baseUrl/login');
+      final url = Uri.parse('$baseUrl/${_cleanEndpoint('login')}');
+      print('📤 [API] URL: $url');
       
       final response = await http.post(
-        Uri.parse('$baseUrl/login'),
+        url,
         headers: _headers(),
         body: jsonEncode({
           'email': email,
@@ -151,9 +167,10 @@ class ApiService {
     try {
       final token = await getToken();
       print('📤 [API] Déconnexion...');
+      final url = Uri.parse('$baseUrl/${_cleanEndpoint('logout')}');
       
       final response = await http.post(
-        Uri.parse('$baseUrl/logout'),
+        url,
         headers: _headers(token: token),
       ).timeout(const Duration(seconds: 10));
 
@@ -177,9 +194,10 @@ class ApiService {
     try {
       final token = await getToken();
       print('📤 [API] Récupération du profil...');
+      final url = Uri.parse('$baseUrl/${_cleanEndpoint('user')}');
       
       final response = await http.get(
-        Uri.parse('$baseUrl/user'),
+        url,
         headers: _headers(token: token),
       ).timeout(const Duration(seconds: 10));
 
@@ -204,9 +222,10 @@ class ApiService {
     try {
       final token = await getToken();
       print('📤 [API] Mise à jour du profil...');
+      final url = Uri.parse('$baseUrl/${_cleanEndpoint('profile')}');
       
       final response = await http.put(
-        Uri.parse('$baseUrl/profile'),
+        url,
         headers: _headers(token: token),
         body: jsonEncode(data),
       ).timeout(const Duration(seconds: 10));
@@ -235,9 +254,10 @@ class ApiService {
     try {
       final token = await getToken();
       print('📤 [API] Changement de mot de passe...');
+      final url = Uri.parse('$baseUrl/${_cleanEndpoint('profile/change-password')}');
       
       final response = await http.post(
-        Uri.parse('$baseUrl/profile/change-password'),
+        url,
         headers: _headers(token: token),
         body: jsonEncode(data),
       ).timeout(const Duration(seconds: 10));
@@ -259,19 +279,22 @@ class ApiService {
   }
 
   // ============================================
-  // GENERIC CRUD METHODS
+  // GENERIC CRUD METHODS (✅ CORRIGÉES)
   // ============================================
 
-  // ✅ GET request
+  // ✅ GET request - CORRIGÉ (sans double slash)
   Future<Map<String, dynamic>> get(String endpoint) async {
     try {
       final token = await getToken();
-      print('📤 [API] GET: $endpoint');
+      
+      // ✅ Nettoyer l'endpoint et construire l'URL
+      final url = Uri.parse('$baseUrl/${_cleanEndpoint(endpoint)}');
+      print('📤 [API] GET: $url');
       
       final response = await http.get(
-        Uri.parse('$baseUrl/$endpoint'),
+        url,
         headers: _headers(token: token),
-      ).timeout(const Duration(seconds: 10));
+      ).timeout(const Duration(seconds: 15));
 
       print('📥 [API] Status: ${response.statusCode}');
 
@@ -288,17 +311,19 @@ class ApiService {
     }
   }
 
-  // ✅ POST request
+  // ✅ POST request - CORRIGÉ
   Future<Map<String, dynamic>> post(String endpoint, Map<String, dynamic> data) async {
     try {
       final token = await getToken();
-      print('📤 [API] POST: $endpoint');
+      
+      final url = Uri.parse('$baseUrl/${_cleanEndpoint(endpoint)}');
+      print('📤 [API] POST: $url');
       
       final response = await http.post(
-        Uri.parse('$baseUrl/$endpoint'),
+        url,
         headers: _headers(token: token),
         body: jsonEncode(data),
-      ).timeout(const Duration(seconds: 10));
+      ).timeout(const Duration(seconds: 15));
 
       print('📥 [API] Status: ${response.statusCode}');
 
@@ -315,17 +340,19 @@ class ApiService {
     }
   }
 
-  // ✅ PUT request
+  // ✅ PUT request - CORRIGÉ
   Future<Map<String, dynamic>> put(String endpoint, Map<String, dynamic> data) async {
     try {
       final token = await getToken();
-      print('📤 [API] PUT: $endpoint');
+      
+      final url = Uri.parse('$baseUrl/${_cleanEndpoint(endpoint)}');
+      print('📤 [API] PUT: $url');
       
       final response = await http.put(
-        Uri.parse('$baseUrl/$endpoint'),
+        url,
         headers: _headers(token: token),
         body: jsonEncode(data),
-      ).timeout(const Duration(seconds: 10));
+      ).timeout(const Duration(seconds: 15));
 
       print('📥 [API] Status: ${response.statusCode}');
 
@@ -342,16 +369,18 @@ class ApiService {
     }
   }
 
-  // ✅ DELETE request
+  // ✅ DELETE request - CORRIGÉ
   Future<Map<String, dynamic>> delete(String endpoint) async {
     try {
       final token = await getToken();
-      print('📤 [API] DELETE: $endpoint');
+      
+      final url = Uri.parse('$baseUrl/${_cleanEndpoint(endpoint)}');
+      print('📤 [API] DELETE: $url');
       
       final response = await http.delete(
-        Uri.parse('$baseUrl/$endpoint'),
+        url,
         headers: _headers(token: token),
-      ).timeout(const Duration(seconds: 10));
+      ).timeout(const Duration(seconds: 15));
 
       print('📥 [API] Status: ${response.statusCode}');
 
@@ -370,17 +399,19 @@ class ApiService {
     }
   }
 
-  // ✅ PATCH request
+  // ✅ PATCH request - CORRIGÉ
   Future<Map<String, dynamic>> patch(String endpoint, Map<String, dynamic> data) async {
     try {
       final token = await getToken();
-      print('📤 [API] PATCH: $endpoint');
+      
+      final url = Uri.parse('$baseUrl/${_cleanEndpoint(endpoint)}');
+      print('📤 [API] PATCH: $url');
       
       final response = await http.patch(
-        Uri.parse('$baseUrl/$endpoint'),
+        url,
         headers: _headers(token: token),
         body: jsonEncode(data),
-      ).timeout(const Duration(seconds: 10));
+      ).timeout(const Duration(seconds: 15));
 
       print('📥 [API] Status: ${response.statusCode}');
 
@@ -410,7 +441,7 @@ class ApiService {
 
       final request = http.MultipartRequest(
         'POST',
-        Uri.parse('$baseUrl/$endpoint'),
+        Uri.parse('$baseUrl/${_cleanEndpoint(endpoint)}'),
       );
 
       // Ajouter le token
@@ -454,7 +485,7 @@ class ApiService {
 
       final request = http.MultipartRequest(
         'POST',
-        Uri.parse('$baseUrl/$endpoint'),
+        Uri.parse('$baseUrl/${_cleanEndpoint(endpoint)}'),
       );
 
       // Ajouter le token
@@ -507,13 +538,25 @@ class ApiService {
 
   // ✅ Construire l'URL complète
   static String buildUrl(String endpoint) {
-    return '$baseUrl/$endpoint';
+    return '$baseUrl/${_cleanEndpointStatic(endpoint)}';
+  }
+
+  // ✅ Version statique de cleanEndpoint pour les méthodes statiques
+  static String _cleanEndpointStatic(String endpoint) {
+    String clean = endpoint;
+    if (clean.startsWith('/')) {
+      clean = clean.substring(1);
+    }
+    if (clean.endsWith('/')) {
+      clean = clean.substring(0, clean.length - 1);
+    }
+    return clean;
   }
 
   // ✅ Obtenir l'URL de l'image
   static String getImageUrl(String? path) {
     if (path == null || path.isEmpty) return '';
     if (path.startsWith('http')) return path;
-    return 'http://127.0.0.1:8000/storage/$path';
+    return 'http://192.168.1.75:8000/storage/$path';
   }
 }

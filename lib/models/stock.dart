@@ -30,19 +30,57 @@ class StockProduct {
     required this.stockStatus,
   });
 
+  // ✅ Méthode sécurisée pour convertir en double
+  static double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) {
+      final cleaned = value.replaceAll(',', '.').trim();
+      final parsed = double.tryParse(cleaned);
+      return parsed ?? 0.0;
+    }
+    return 0.0;
+  }
+
+  // ✅ Méthode sécurisée pour convertir en int
+  static int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed ?? 0;
+    }
+    return 0;
+  }
+
+  // ✅ Méthode pour parser une date
+  static DateTime _toDateTime(dynamic value) {
+    if (value == null) return DateTime.now();
+    if (value is DateTime) return value;
+    if (value is String) {
+      try {
+        return DateTime.parse(value);
+      } catch (e) {
+        return DateTime.now();
+      }
+    }
+    return DateTime.now();
+  }
+
   factory StockProduct.fromJson(Map<String, dynamic> json) {
     return StockProduct(
-      id: json['id'] ?? 0,
+      id: _toInt(json['id']),
       name: json['name'] ?? '',
       sku: json['sku'] ?? '',
       barcode: json['barcode'],
-      stockQuantity: json['stock_quantity'] ?? 0,
-      minStockAlert: json['min_stock_alert'] ?? 5,
-      purchasePrice: (json['purchase_price'] ?? 0).toDouble(),
-      sellingPrice: (json['selling_price'] ?? 0).toDouble(),
+      stockQuantity: _toInt(json['stock_quantity']),
+      minStockAlert: _toInt(json['min_stock_alert']),
+      purchasePrice: _toDouble(json['purchase_price']),
+      sellingPrice: _toDouble(json['selling_price']),
       image: json['image'],
-      categoryName: json['category']?['name'],
-      brandName: json['brand']?['name'],
+      categoryName: json['category']?['name'] ?? json['category_name'],
+      brandName: json['brand']?['name'] ?? json['brand_name'],
       stockStatus: json['stock_status'] ?? 'in_stock',
     );
   }
@@ -97,19 +135,43 @@ class StockMovement {
     required this.createdAt,
   });
 
+  // ✅ Méthodes sécurisées
+  static int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed ?? 0;
+    }
+    return 0;
+  }
+
+  static DateTime _toDateTime(dynamic value) {
+    if (value == null) return DateTime.now();
+    if (value is DateTime) return value;
+    if (value is String) {
+      try {
+        return DateTime.parse(value);
+      } catch (e) {
+        return DateTime.now();
+      }
+    }
+    return DateTime.now();
+  }
+
   factory StockMovement.fromJson(Map<String, dynamic> json) {
     return StockMovement(
-      id: json['id'] ?? 0,
-      productId: json['product_id'] ?? 0,
+      id: _toInt(json['id']),
+      productId: _toInt(json['product_id']),
       productName: json['product']?['name'] ?? 'Produit',
       type: json['type'] ?? '',
       typeLabel: json['type_label'] ?? json['type'] ?? '',
-      quantity: json['quantity'] ?? 0,
-      previousQuantity: json['previous_quantity'] ?? 0,
-      newQuantity: json['new_quantity'] ?? 0,
+      quantity: _toInt(json['quantity']),
+      previousQuantity: _toInt(json['previous_quantity']),
+      newQuantity: _toInt(json['new_quantity']),
       notes: json['notes'],
       userName: json['user']?['name'],
-      createdAt: DateTime.parse(json['created_at'] ?? DateTime.now().toIso8601String()),
+      createdAt: _toDateTime(json['created_at']),
     );
   }
 
@@ -144,14 +206,37 @@ class StockStats {
     required this.categories,
   });
 
+  // ✅ Méthodes sécurisées
+  static double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) {
+      final cleaned = value.replaceAll(',', '.').trim();
+      final parsed = double.tryParse(cleaned);
+      return parsed ?? 0.0;
+    }
+    return 0.0;
+  }
+
+  static int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed ?? 0;
+    }
+    return 0;
+  }
+
   factory StockStats.fromJson(Map<String, dynamic> json) {
     return StockStats(
-      totalProducts: json['total_products'] ?? 0,
-      totalStockValue: (json['total_stock_value'] ?? 0).toDouble(),
-      totalSalesValue: (json['total_sales_value'] ?? 0).toDouble(),
-      potentialProfit: (json['potential_profit'] ?? 0).toDouble(),
-      lowStockCount: json['low_stock_count'] ?? 0,
-      outOfStockCount: json['out_of_stock_count'] ?? 0,
+      totalProducts: _toInt(json['total_products']),
+      totalStockValue: _toDouble(json['total_stock_value']),
+      totalSalesValue: _toDouble(json['total_sales_value']),
+      potentialProfit: _toDouble(json['potential_profit']),
+      lowStockCount: _toInt(json['low_stock_count']),
+      outOfStockCount: _toInt(json['out_of_stock_count']),
       categories: (json['categories'] as List? ?? [])
           .map((e) => CategoryStock.fromJson(e))
           .toList(),
@@ -170,11 +255,21 @@ class CategoryStock {
     required this.totalStock,
   });
 
+  static int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed ?? 0;
+    }
+    return 0;
+  }
+
   factory CategoryStock.fromJson(Map<String, dynamic> json) {
     return CategoryStock(
       category: json['category'] ?? 'Sans catégorie',
-      count: json['count'] ?? 0,
-      totalStock: json['total_stock'] ?? 0,
+      count: _toInt(json['count']),
+      totalStock: _toInt(json['total_stock']),
     );
   }
 }

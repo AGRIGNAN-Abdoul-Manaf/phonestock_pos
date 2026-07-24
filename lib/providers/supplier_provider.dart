@@ -17,6 +17,7 @@ class SupplierProvider extends ChangeNotifier {
   String _searchQuery = '';
   SupplierStats? _stats;
 
+  // Getters
   List<Supplier> get suppliers => _suppliers;
   List<Supplier> get selectedSuppliers => _selectedSuppliers;
   bool get isLoading => _isLoading;
@@ -50,8 +51,10 @@ class SupplierProvider extends ChangeNotifier {
         page: _currentPage,
       );
       
-      final data = response['data'];
-      final suppliers = (data['data'] as List).map((e) => Supplier.fromJson(e)).toList();
+      // ✅ Sécuriser la récupération des données
+      final data = response['data'] ?? response;
+      final List<dynamic> items = data['data'] is List ? data['data'] : [];
+      final List<Supplier> suppliers = items.map((e) => Supplier.fromJson(e)).toList();
       
       if (refresh) {
         _suppliers = suppliers;
@@ -65,7 +68,8 @@ class SupplierProvider extends ChangeNotifier {
       
       _error = null;
     } catch (e) {
-      _error = e.toString();
+      print('❌ [SupplierProvider] loadSuppliers error: $e');
+      _error = 'Erreur lors du chargement des fournisseurs: ${e.toString()}';
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -86,8 +90,9 @@ class SupplierProvider extends ChangeNotifier {
         page: _currentPage,
       );
       
-      final data = response['data'];
-      final suppliers = (data['data'] as List).map((e) => Supplier.fromJson(e)).toList();
+      final data = response['data'] ?? response;
+      final List<dynamic> items = data['data'] is List ? data['data'] : [];
+      final List<Supplier> suppliers = items.map((e) => Supplier.fromJson(e)).toList();
       
       _suppliers.addAll(suppliers);
       _currentPage = data['current_page'] ?? 1;
@@ -96,7 +101,8 @@ class SupplierProvider extends ChangeNotifier {
       
       _error = null;
     } catch (e) {
-      _error = e.toString();
+      print('❌ [SupplierProvider] loadMore error: $e');
+      _error = 'Erreur lors du chargement: ${e.toString()}';
     } finally {
       _isLoadingMore = false;
       notifyListeners();
@@ -107,26 +113,32 @@ class SupplierProvider extends ChangeNotifier {
   Future<void> loadStats() async {
     try {
       _stats = await _supplierService.getStats();
+      _error = null;
       notifyListeners();
     } catch (e) {
-      print('❌ [Suppliers] Erreur stats: $e');
+      print('❌ [SupplierProvider] loadStats error: $e');
+      // Ne pas afficher d'erreur pour les stats
     }
   }
 
-  // Créer un fournisseur
+  // ✅ Créer un fournisseur avec logs de débogage
   Future<bool> createSupplier(Map<String, dynamic> data) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
+      print('📤 [SupplierProvider] Création fournisseur avec: $data');
       final supplier = await _supplierService.createSupplier(data);
       _suppliers.insert(0, supplier);
       _error = null;
+      await loadStats();
       notifyListeners();
+      print('✅ [SupplierProvider] Fournisseur créé avec succès');
       return true;
     } catch (e) {
-      _error = e.toString();
+      print('❌ [SupplierProvider] Erreur création: $e');
+      _error = 'Erreur lors de la création: ${e.toString()}';
       notifyListeners();
       return false;
     } finally {
@@ -148,10 +160,12 @@ class SupplierProvider extends ChangeNotifier {
         _suppliers[index] = supplier;
       }
       _error = null;
+      await loadStats();
       notifyListeners();
       return true;
     } catch (e) {
-      _error = e.toString();
+      print('❌ [SupplierProvider] Erreur mise à jour: $e');
+      _error = 'Erreur lors de la mise à jour: ${e.toString()}';
       notifyListeners();
       return false;
     } finally {
@@ -171,10 +185,12 @@ class SupplierProvider extends ChangeNotifier {
       _suppliers.removeWhere((s) => s.id == id);
       _selectedSuppliers.removeWhere((s) => s.id == id);
       _error = null;
+      await loadStats();
       notifyListeners();
       return true;
     } catch (e) {
-      _error = e.toString();
+      print('❌ [SupplierProvider] Erreur suppression: $e');
+      _error = 'Erreur lors de la suppression: ${e.toString()}';
       notifyListeners();
       return false;
     } finally {
@@ -196,10 +212,12 @@ class SupplierProvider extends ChangeNotifier {
         _suppliers[index] = supplier;
       }
       _error = null;
+      await loadStats();
       notifyListeners();
       return true;
     } catch (e) {
-      _error = e.toString();
+      print('❌ [SupplierProvider] Erreur toggle status: $e');
+      _error = 'Erreur lors du changement de statut: ${e.toString()}';
       notifyListeners();
       return false;
     } finally {
@@ -213,8 +231,9 @@ class SupplierProvider extends ChangeNotifier {
     try {
       return await _supplierService.getDeliveryHistory(supplierId);
     } catch (e) {
+      print('❌ [SupplierProvider] Erreur delivery history: $e');
       _error = e.toString();
-      return {};
+      return {'data': []};
     }
   }
 
@@ -223,6 +242,7 @@ class SupplierProvider extends ChangeNotifier {
     try {
       return await _supplierService.searchSuppliers(query);
     } catch (e) {
+      print('❌ [SupplierProvider] Erreur search: $e');
       _error = e.toString();
       return [];
     }
@@ -240,7 +260,7 @@ class SupplierProvider extends ChangeNotifier {
   }
 
   void selectAll() {
-    if (_selectedSuppliers.length == _suppliers.length) {
+    if (_selectedSuppliers.length == _suppliers.length && _suppliers.isNotEmpty) {
       _selectedSuppliers.clear();
       _isSelectionMode = false;
     } else {
@@ -287,12 +307,14 @@ class SupplierProvider extends ChangeNotifier {
       _selectedSuppliers.clear();
       _isSelectionMode = false;
       _error = null;
+      await loadStats();
       notifyListeners();
       return result;
     } catch (e) {
-      _error = e.toString();
+      print('❌ [SupplierProvider] Erreur bulk delete: $e');
+      _error = 'Erreur lors de la suppression: ${e.toString()}';
       notifyListeners();
-      return {};
+      return {'success': false, 'message': _error};
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -301,6 +323,21 @@ class SupplierProvider extends ChangeNotifier {
 
   void clearError() {
     _error = null;
+    notifyListeners();
+  }
+
+  void reset() {
+    _suppliers.clear();
+    _selectedSuppliers.clear();
+    _isLoading = false;
+    _isLoadingMore = false;
+    _isSelectionMode = false;
+    _error = null;
+    _currentPage = 1;
+    _totalPages = 1;
+    _hasMore = true;
+    _searchQuery = '';
+    _stats = null;
     notifyListeners();
   }
 }

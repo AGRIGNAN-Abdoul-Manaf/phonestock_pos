@@ -25,22 +25,30 @@ class AdminProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final response = await _apiService.get('/admin/dashboard/stats');
-
-      // ApiService returns a decoded Map<String, dynamic>. Handle accordingly.
+      final response = await _apiService.get('/dashboard/stats');
+      
+      // ✅ Vérifier que la réponse est un Map
       if (response is Map<String, dynamic>) {
-        final status = response['statusCode'] ?? response['status'] ?? 200;
-        if (status == 200) {
-          _stats = response['data'] ?? response;
-          _error = null;
+        print('📊 [AdminProvider] Dashboard stats response status: ${response['status'] ?? response['success']}');
+        
+        // ✅ Essayer différentes structures de réponse
+        if (response.containsKey('data')) {
+          _stats = response['data'] is Map ? response['data'] : response;
+        } else if (response.containsKey('stats')) {
+          _stats = response['stats'] is Map ? response['stats'] : response;
         } else {
-          _error = response['message'] ?? 'Erreur lors du chargement des statistiques';
+          _stats = response;
         }
+        _error = null;
       } else {
+        print('❌ [AdminProvider] Response is not a Map: $response');
+        _stats = null;
         _error = 'Réponse inattendue du serveur';
       }
     } catch (e) {
+      print('❌ [AdminProvider] loadDashboardStats error: $e');
       _error = e.toString();
+      _stats = null;
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -54,22 +62,67 @@ class AdminProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final response = await _apiService.get('/admin/dashboard/activities');
+      final response = await _apiService.get('/dashboard/recent-activities');
+      
+      print('📊 [AdminProvider] Activities response: ${response.runtimeType}');
 
-      if (response is Map<String, dynamic>) {
-        final status = response['statusCode'] ?? response['status'] ?? 200;
-        if (status == 200) {
-          final data = response['data'] ?? response;
-          _recentActivities = List<Map<String, dynamic>>.from(data['activities'] ?? []);
-          _error = null;
-        } else {
-          _error = response['message'] ?? 'Erreur lors du chargement des activités';
+      // Récupérer les activités de manière sécurisée
+      List<Map<String, dynamic>> activities = [];
+
+      // Cas: la réponse est directement une liste
+      if (response is List) {
+        for (final item in (response as List)) {
+          if (item is Map) activities.add(Map<String, dynamic>.from(item));
         }
-      } else {
-        _error = 'Réponse inattendue du serveur';
       }
+
+      // Cas: la réponse est un Map
+      else if (response is Map<String, dynamic>) {
+        // Structure 1: { "data": { "activities": [...] } } ou { "data": [...] }
+        if (response.containsKey('data')) {
+          final data = response['data'];
+          if (data is Map && data.containsKey('activities')) {
+            final activitiesData = data['activities'];
+            if (activitiesData is List) {
+              for (final item in activitiesData) {
+                if (item is Map) activities.add(Map<String, dynamic>.from(item));
+              }
+            }
+          } else if (data is List) {
+            for (final item in data) {
+              if (item is Map) activities.add(Map<String, dynamic>.from(item));
+            }
+          }
+        }
+        // Structure 2: { "activities": [...] }
+        else if (response.containsKey('activities')) {
+          final activitiesData = response['activities'];
+          if (activitiesData is List) {
+            for (final item in activitiesData) {
+              if (item is Map) activities.add(Map<String, dynamic>.from(item));
+            }
+          }
+        }
+        // Structure 4: { "success": true, "data": [...] }
+        else if (response.containsKey('success') && response['success'] == true) {
+          if (response.containsKey('data')) {
+            final data = response['data'];
+            if (data is List) {
+              for (final item in data) {
+                if (item is Map) activities.add(Map<String, dynamic>.from(item));
+              }
+            }
+          }
+        }
+      }
+      
+      _recentActivities = activities;
+      _error = null;
+      print('✅ [AdminProvider] ${activities.length} activités chargées');
     } catch (e) {
+      print('❌ [AdminProvider] loadRecentActivities error: $e');
       _error = e.toString();
+      _recentActivities = [];
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -82,11 +135,33 @@ class AdminProvider extends ChangeNotifier {
     await loadRecentActivities();
   }
 
-  // Réinitialiser les données
+  // ✅ Méthode pour obtenir une activité par type
+  List<Map<String, dynamic>> getActivitiesByType(String type) {
+    return _recentActivities.where((activity) => 
+      activity['type'] == type
+    ).toList();
+  }
+
+  // ✅ Méthode pour obtenir les 5 dernières activités
+  List<Map<String, dynamic>> getRecentActivities(int count) {
+    final list = List<Map<String, dynamic>>.from(_recentActivities);
+    return list.take(count).toList();
+  }
+
+  // ✅ Vérifier s'il y a des activités
+  bool get hasActivities => _recentActivities.isNotEmpty;
+
+  // ✅ Réinitialiser les données
   void reset() {
     _stats = null;
     _recentActivities = [];
     _isLoading = false;
+    _error = null;
+    notifyListeners();
+  }
+
+  // ✅ Effacer l'erreur
+  void clearError() {
     _error = null;
     notifyListeners();
   }

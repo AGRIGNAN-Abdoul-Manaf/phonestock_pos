@@ -33,8 +33,25 @@ class Customer {
   String get initials => '${firstName[0]}${lastName[0]}'.toUpperCase();
 
   factory Customer.fromJson(Map<String, dynamic> json) {
+    // ✅ Fonction pour convertir en double de manière sécurisée
+    double _toDouble(dynamic value) {
+      if (value == null) return 0.0;
+      if (value is double) return value;
+      if (value is int) return value.toDouble();
+      if (value is String) return double.tryParse(value) ?? 0.0;
+      return 0.0;
+    }
+
+    // ✅ Fonction pour convertir en int de manière sécurisée
+    int _toInt(dynamic value) {
+      if (value == null) return 0;
+      if (value is int) return value;
+      if (value is String) return int.tryParse(value) ?? 0;
+      return 0;
+    }
+
     return Customer(
-      id: json['id'] ?? 0,
+      id: _toInt(json['id']),
       firstName: json['first_name'] ?? '',
       lastName: json['last_name'] ?? '',
       email: json['email'],
@@ -42,11 +59,15 @@ class Customer {
       address: json['address'],
       city: json['city'],
       country: json['country'],
-      totalPurchases: (json['total_purchases'] ?? 0).toDouble(),
-      purchaseCount: json['purchase_count'] ?? 0,
+      totalPurchases: _toDouble(json['total_purchases']),
+      purchaseCount: _toInt(json['purchase_count']),
       isActive: json['is_active'] ?? true,
-      createdAt: DateTime.parse(json['created_at'] ?? DateTime.now().toIso8601String()),
-      updatedAt: DateTime.parse(json['updated_at'] ?? DateTime.now().toIso8601String()),
+      createdAt: json['created_at'] != null 
+          ? DateTime.parse(json['created_at']) 
+          : DateTime.now(),
+      updatedAt: json['updated_at'] != null 
+          ? DateTime.parse(json['updated_at']) 
+          : DateTime.now(),
     );
   }
 
@@ -82,13 +103,29 @@ class CustomerStats {
   });
 
   factory CustomerStats.fromJson(Map<String, dynamic> json) {
+    // ✅ Fonction pour convertir en double de manière sécurisée
+    double _toDouble(dynamic value) {
+      if (value == null) return 0.0;
+      if (value is double) return value;
+      if (value is int) return value.toDouble();
+      if (value is String) return double.tryParse(value) ?? 0.0;
+      return 0.0;
+    }
+
+    int _toInt(dynamic value) {
+      if (value == null) return 0;
+      if (value is int) return value;
+      if (value is String) return int.tryParse(value) ?? 0;
+      return 0;
+    }
+
     return CustomerStats(
-      total: json['total'] ?? 0,
-      active: json['active'] ?? 0,
-      inactive: json['inactive'] ?? 0,
-      newThisMonth: json['new_this_month'] ?? 0,
-      totalSpent: (json['total_spent'] ?? 0).toDouble(),
-      averageSpent: (json['average_spent'] ?? 0).toDouble(),
+      total: _toInt(json['total']),
+      active: _toInt(json['active']),
+      inactive: _toInt(json['inactive']),
+      newThisMonth: _toInt(json['new_this_month']),
+      totalSpent: _toDouble(json['total_spent']),
+      averageSpent: _toDouble(json['average_spent']),
     );
   }
 }

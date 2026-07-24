@@ -42,25 +42,50 @@ class UserProvider extends ChangeNotifier {
         'users?page=$_currentPage&limit=$_limit&search=${Uri.encodeComponent(_searchQuery)}'
       );
       
-      if (response.containsKey('data')) {
-        final List<dynamic> data = response['data'] ?? [];
-        final List<User> newUsers = data
-            .map((json) => User.fromJson(json as Map<String, dynamic>))
-            .toList();
-        
-        if (refresh) {
-          _users = newUsers;
-        } else {
-          _users.addAll(newUsers);
+      print('📤 [UserProvider] loadUsers response: $response');
+      
+      // ✅ CORRECTION : Gérer la structure paginée
+      List<User> users = [];
+      
+      if (response is Map<String, dynamic>) {
+        if (response.containsKey('data')) {
+          final data = response['data'];
+          if (data is Map<String, dynamic> && data.containsKey('data')) {
+            // Structure paginée: { data: { data: [...] } }
+            final listData = data['data'];
+            if (listData is List) {
+              users = (listData as List).map((json) => User.fromJson(json as Map<String, dynamic>)).toList();
+            }
+            _hasMore = data['current_page'] < data['last_page'];
+          } else if (data is List) {
+            // Structure simple: { data: [...] }
+            users = (data as List).map((json) => User.fromJson(json as Map<String, dynamic>)).toList();
+            _hasMore = users.length >= _limit;
+          }
+        } else if (response.containsKey('users')) {
+          // Structure: { users: [...] }
+          final data = response['users'];
+          if (data is List) {
+            users = (data as List).map((json) => User.fromJson(json as Map<String, dynamic>)).toList();
+            _hasMore = users.length >= _limit;
+          }
         }
-        
-        _hasMore = newUsers.length >= _limit;
-        _error = null;
-      } else {
-        _error = response['message'] ?? 'Erreur lors du chargement des utilisateurs';
-        _users = refresh ? [] : _users;
+      } else if (response is List) {
+        users = (response as List).map((json) => User.fromJson(json as Map<String, dynamic>)).toList();
+        _hasMore = users.length >= _limit;
       }
+      
+      if (refresh) {
+        _users = users;
+      } else {
+        _users.addAll(users);
+      }
+      
+      _error = null;
+      print('✅ [UserProvider] ${users.length} utilisateurs chargés');
+      
     } catch (e) {
+      print('❌ [UserProvider] loadUsers error: $e');
       _error = 'Erreur de connexion: ${e.toString()}';
       _users = refresh ? [] : _users;
     } finally {
@@ -83,20 +108,60 @@ class UserProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Charger les statistiques
+  // Charger les statistiques - ✅ CORRIGÉ
   Future<void> loadStats() async {
     try {
       final response = await _apiService.get('users/stats');
       
-      if (response.containsKey('data')) {
-        _stats = UserStats.fromJson(response['data']);
-        _error = null;
+      print('📤 [UserProvider] loadStats response: $response');
+      
+      if (response is Map<String, dynamic>) {
+        if (response.containsKey('data')) {
+          final data = response['data'];
+          _stats = UserStats.fromJson(data);
+          _error = null;
+        } else if (response.containsKey('total_users')) {
+          // ✅ Si la réponse est directement les stats
+          _stats = UserStats.fromJson(response);
+          _error = null;
+        } else {
+          // ✅ Si pas de stats, créer des stats par défaut
+          _stats = UserStats(
+            total: _users.length,
+            active: _users.where((u) => u.isActive).length,
+            inactive: _users.where((u) => !u.isActive).length,
+            admins: _users.where((u) => u.role == 'admin').length,
+            managers: _users.where((u) => u.role == 'manager').length,
+            cashiers: _users.where((u) => u.role == 'cashier').length,
+            users: _users.where((u) => u.role == 'user').length,
+          );
+          _error = null;
+        }
       } else {
-        _stats = null;
+        // ✅ Fallback : stats basées sur les données locales
+        _stats = UserStats(
+          total: _users.length,
+          active: _users.where((u) => u.isActive).length,
+          inactive: _users.where((u) => !u.isActive).length,
+          admins: _users.where((u) => u.role == 'admin').length,
+          managers: _users.where((u) => u.role == 'manager').length,
+          cashiers: _users.where((u) => u.role == 'cashier').length,
+          users: _users.where((u) => u.role == 'user').length,
+        );
+        _error = null;
       }
     } catch (e) {
-      // Ne pas afficher d'erreur pour les stats
-      _stats = null;
+      print('⚠️ [UserProvider] Stats API non disponible, utilisation des données locales');
+      _stats = UserStats(
+        total: _users.length,
+        active: _users.where((u) => u.isActive).length,
+        inactive: _users.where((u) => !u.isActive).length,
+        admins: _users.where((u) => u.role == 'admin').length,
+        managers: _users.where((u) => u.role == 'manager').length,
+        cashiers: _users.where((u) => u.role == 'cashier').length,
+        users: _users.where((u) => u.role == 'user').length,
+      );
+      _error = null;
     } finally {
       notifyListeners();
     }
@@ -396,9 +461,9 @@ class UserStats {
 
   factory UserStats.fromJson(Map<String, dynamic> json) {
     return UserStats(
-      total: json['total'] ?? 0,
-      active: json['active'] ?? 0,
-      inactive: json['inactive'] ?? 0,
+      total: json['total'] ?? json['total_users'] ?? 0,
+      active: json['active'] ?? json['active_users'] ?? 0,
+      inactive: json['inactive'] ?? json['inactive_users'] ?? 0,
       admins: json['admins'] ?? 0,
       managers: json['managers'] ?? 0,
       cashiers: json['cashiers'] ?? 0,

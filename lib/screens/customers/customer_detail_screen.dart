@@ -34,10 +34,14 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       
       final history = await provider.getPurchaseHistory(widget.customerId);
       
+      // ✅ Sécuriser la récupération des données
+      final data = history['data'] ?? {};
+      final sales = data['sales'] ?? {};
+      
       setState(() {
         _customer = customer;
-        _salesHistory = history['data']?['sales']?['data'] ?? [];
-        _stats = history['data']?['stats'] ?? {};
+        _salesHistory = sales['data'] is List ? sales['data'] : [];
+        _stats = data['stats'] is Map ? data['stats'] : {};
         _isLoading = false;
       });
     } catch (e) {
@@ -140,7 +144,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             radius: 35,
             backgroundColor: Colors.white.withOpacity(0.2),
             child: Text(
-              customer.initials,
+              customer.initials.isNotEmpty ? customer.initials : 'C',
               style: const TextStyle(
                 fontSize: 28,
                 fontWeight: FontWeight.bold,
@@ -154,7 +158,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  customer.fullName,
+                  customer.fullName.isNotEmpty ? customer.fullName : 'Client',
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
@@ -168,7 +172,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                   ),
                 ),
                 Text(
-                  customer.phone,
+                  customer.phone.isNotEmpty ? customer.phone : 'Pas de téléphone',
                   style: TextStyle(
                     color: Colors.white.withOpacity(0.8),
                   ),
@@ -198,10 +202,41 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     );
   }
 
+  // ✅ Méthode sécurisée pour convertir en double
+  double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) {
+      final parsed = double.tryParse(value.replaceAll(',', '.').trim());
+      return parsed ?? 0.0;
+    }
+    return 0.0;
+  }
+
+  // ✅ Méthode sécurisée pour convertir en int
+  int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      return parsed ?? 0;
+    }
+    return 0;
+  }
+
+  // ✅ Méthode pour formater les nombres
+  String _formatNumber(dynamic value) {
+    final double val = _toDouble(value);
+    if (val == 0) return '0';
+    if (val >= 1000) return '${(val / 1000).toStringAsFixed(1)}k';
+    return val.toStringAsFixed(0);
+  }
+
   Widget _buildStats() {
-    final totalPurchases = _stats['total_purchases'] ?? 0;
-    final totalSpent = _stats['total_spent'] ?? 0;
-    final averagePurchase = _stats['average_purchase'] ?? 0;
+    final totalPurchases = _toInt(_stats['total_purchases']);
+    final totalSpent = _toDouble(_stats['total_spent']);
+    final averagePurchase = _toDouble(_stats['average_purchase']);
 
     return GridView.count(
       shrinkWrap: true,
@@ -210,14 +245,31 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       crossAxisSpacing: 12,
       mainAxisSpacing: 12,
       children: [
-        _buildStatCard('Achats', totalPurchases.toString(), Icons.shopping_bag, Colors.blue),
-        _buildStatCard('Dépenses', '${totalSpent.toStringAsFixed(0)} CFA', Icons.money, Colors.green),
-        _buildStatCard('Moyenne', '${averagePurchase.toStringAsFixed(0)} CFA', Icons.trending_up, Colors.purple),
+        _buildStatCard(
+          'Achats',
+          totalPurchases.toString(),
+          Icons.shopping_bag,
+          Colors.blue,
+        ),
+        _buildStatCard(
+          'Dépenses',
+          '${_formatNumber(totalSpent)} CFA',
+          Icons.money,
+          Colors.green,
+        ),
+        _buildStatCard(
+          'Moyenne',
+          '${_formatNumber(averagePurchase)} CFA',
+          Icons.trending_up,
+          Colors.purple,
+        ),
       ],
     );
   }
 
   Widget _buildStatCard(String label, String value, IconData icon, Color color) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -237,10 +289,15 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               fontWeight: FontWeight.bold,
               color: color,
             ),
+            textAlign: TextAlign.center,
           ),
           Text(
             label,
-            style: const TextStyle(fontSize: 10, color: Colors.grey),
+            style: TextStyle(
+              fontSize: 10,
+              color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+            ),
+            textAlign: TextAlign.center,
           ),
         ],
       ),
@@ -248,12 +305,23 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   }
 
   Widget _buildInfo(Customer customer) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    // ✅ Formater la date
+    String formatDate(DateTime date) {
+      try {
+        return '${date.day.toString().padLeft(2, '0')}/'
+            '${date.month.toString().padLeft(2, '0')}/'
+            '${date.year}';
+      } catch (e) {
+        return 'Date inconnue';
+      }
+    }
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? Colors.grey.shade800
-            : Colors.grey.shade50,
+        color: isDark ? Colors.grey.shade800 : Colors.grey.shade50,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -270,7 +338,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           _buildInfoRow('Adresse', customer.address ?? 'Non renseignée'),
           _buildInfoRow('Ville', customer.city ?? 'Non renseignée'),
           _buildInfoRow('Pays', customer.country ?? 'Non renseigné'),
-          _buildInfoRow('Inscrit le', customer.createdAt.toString().substring(0, 10)),
+          _buildInfoRow('Inscrit le', formatDate(customer.createdAt)),
         ],
       ),
     );
@@ -304,11 +372,13 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   }
 
   Widget _buildPurchaseHistory() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     if (_salesHistory.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: Colors.grey.shade50,
+          color: isDark ? Colors.grey.shade800 : Colors.grey.shade50,
           borderRadius: BorderRadius.circular(12),
         ),
         child: const Center(
@@ -320,9 +390,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? Colors.grey.shade800
-            : Colors.grey.shade50,
+        color: isDark ? Colors.grey.shade800 : Colors.grey.shade50,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -347,16 +415,16 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 dense: true,
                 leading: const Icon(Icons.receipt, color: Colors.blue),
                 title: Text(
-                  sale['invoice_number'] ?? 'Facture',
+                  sale['invoice_number']?.toString() ?? 'Facture #${index + 1}',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: Text(
                   sale['created_at'] != null
-                      ? DateTime.parse(sale['created_at']).toString().substring(0, 16)
-                      : '',
+                      ? _formatDateString(sale['created_at'].toString())
+                      : 'Date inconnue',
                 ),
                 trailing: Text(
-                  '${(sale['total'] ?? 0).toStringAsFixed(0)} CFA',
+                  '${_formatNumber(sale['total'])} CFA',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF2563EB),
@@ -373,7 +441,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                   '${_salesHistory.length - 5} autres achats...',
                   style: TextStyle(
                     fontSize: 12,
-                    color: Colors.grey.shade600,
+                    color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
                   ),
                 ),
               ),
@@ -381,5 +449,18 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         ],
       ),
     );
+  }
+
+  // ✅ Méthode pour formater une date string
+  String _formatDateString(String dateStr) {
+    try {
+      final date = DateTime.parse(dateStr);
+      return '${date.day.toString().padLeft(2, '0')}/'
+          '${date.month.toString().padLeft(2, '0')}/'
+          '${date.year} ${date.hour.toString().padLeft(2, '0')}:'
+          '${date.minute.toString().padLeft(2, '0')}';
+    } catch (e) {
+      return 'Date inconnue';
+    }
   }
 }

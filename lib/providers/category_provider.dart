@@ -25,22 +25,73 @@ class CategoryProvider extends ChangeNotifier {
     try {
       final response = await _apiService.get('categories');
       
-      if (response.containsKey('data')) {
-        final List data = response['data'] ?? [];
-        _categories = data.map((json) => Category.fromJson(json)).toList();
-        _error = null;
+      print('📊 [CategoryProvider] Response: $response');
+      
+      // ✅ CORRECTION : Extraire correctement les données paginées
+      List<Category> categories = [];
+      
+      if (response is Map<String, dynamic>) {
+        // ✅ Structure: { "success": true, "data": { "data": [...] } }
+        if (response.containsKey('data')) {
+          final data = response['data'];
+          
+          if (data is Map<String, dynamic>) {
+            // ✅ Structure paginée: data.data est la liste
+            if (data.containsKey('data')) {
+              final listData = data['data'];
+              if (listData is List) {
+                categories = listData.map((json) => Category.fromJson(json as Map<String, dynamic>)).toList();
+              } else {
+                print('⚠️ [CategoryProvider] listData n\'est pas une liste: ${listData.runtimeType}');
+              }
+            }
+            // ✅ Structure alternative: data est directement la liste
+            else if (data is List) {
+              categories = (data as List).map((json) => Category.fromJson(json as Map<String, dynamic>)).toList();
+            }
+          } 
+          // ✅ Structure: data est directement une liste
+          else if (data is List) {
+            categories = (data as List).map((json) => Category.fromJson(json as Map<String, dynamic>)).toList();
+          }
+        } 
+        // ✅ Structure alternative: { "categories": [...] }
+        else if (response.containsKey('categories')) {
+          final data = response['categories'];
+          if (data is List) {
+            categories = (data as List).map((json) => Category.fromJson(json as Map<String, dynamic>)).toList();
+          }
+        }
+        // ✅ Structure alternative: la réponse est directement la liste
+        else if (response is List) {
+          categories = (response as List).map((json) => Category.fromJson(json as Map<String, dynamic>)).toList();
+        }
+        else {
+          print('⚠️ [CategoryProvider] Structure de réponse inconnue');
+        }
+      } else if (response is List) {
+        categories = (response as List).map((json) => Category.fromJson(json as Map<String, dynamic>)).toList();
       } else {
-        _error = 'Erreur lors du chargement des catégories';
+        print('⚠️ [CategoryProvider] Response inattendue: ${response.runtimeType}');
+        _error = 'Format de réponse inattendu';
       }
+      
+      _categories = categories;
+      _error = categories.isEmpty ? 'Aucune catégorie trouvée' : null;
+      
+      print('✅ [CategoryProvider] ${categories.length} catégories chargées');
+      
     } catch (e) {
+      print('❌ [CategoryProvider] Error: $e');
       _error = 'Erreur de connexion: ${e.toString()}';
+      _categories = [];
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  // Créer une catégorie
+  // ✅ Créer une catégorie
   Future<bool> createCategory(Map<String, dynamic> data) async {
     _isLoading = true;
     _error = null;
@@ -49,14 +100,25 @@ class CategoryProvider extends ChangeNotifier {
     try {
       final response = await _apiService.post('categories', data);
       
-      if (response.containsKey('data')) {
-        await loadCategories(refresh: true);
-        return true;
+      print('📤 [CategoryProvider] Create response: $response');
+      
+      if (response is Map<String, dynamic>) {
+        if (response.containsKey('success') && response['success'] == true) {
+          await loadCategories(refresh: true);
+          return true;
+        } else if (response.containsKey('data')) {
+          await loadCategories(refresh: true);
+          return true;
+        } else {
+          _error = response['message'] ?? 'Erreur lors de la création';
+          return false;
+        }
       } else {
-        _error = response['message'] ?? 'Erreur lors de la création';
+        _error = 'Réponse inattendue du serveur';
         return false;
       }
     } catch (e) {
+      print('❌ [CategoryProvider] createCategory error: $e');
       _error = 'Erreur de connexion: ${e.toString()}';
       return false;
     } finally {
@@ -65,7 +127,7 @@ class CategoryProvider extends ChangeNotifier {
     }
   }
 
-  // Mettre à jour une catégorie
+  // ✅ Mettre à jour une catégorie
   Future<bool> updateCategory(int id, Map<String, dynamic> data) async {
     _isLoading = true;
     _error = null;
@@ -74,14 +136,25 @@ class CategoryProvider extends ChangeNotifier {
     try {
       final response = await _apiService.put('categories/$id', data);
       
-      if (response.containsKey('data')) {
-        await loadCategories(refresh: true);
-        return true;
+      print('📤 [CategoryProvider] Update response: $response');
+      
+      if (response is Map<String, dynamic>) {
+        if (response.containsKey('success') && response['success'] == true) {
+          await loadCategories(refresh: true);
+          return true;
+        } else if (response.containsKey('data')) {
+          await loadCategories(refresh: true);
+          return true;
+        } else {
+          _error = response['message'] ?? 'Erreur lors de la mise à jour';
+          return false;
+        }
       } else {
-        _error = response['message'] ?? 'Erreur lors de la mise à jour';
+        _error = 'Réponse inattendue du serveur';
         return false;
       }
     } catch (e) {
+      print('❌ [CategoryProvider] updateCategory error: $e');
       _error = 'Erreur de connexion: ${e.toString()}';
       return false;
     } finally {
@@ -90,17 +163,34 @@ class CategoryProvider extends ChangeNotifier {
     }
   }
 
-  // Supprimer une catégorie
+  // ✅ Supprimer une catégorie
   Future<bool> deleteCategory(int id) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
-      await _apiService.delete('categories/$id');
-      await loadCategories(refresh: true);
-      return true;
+      final response = await _apiService.delete('categories/$id');
+      
+      print('📤 [CategoryProvider] Delete response: $response');
+      
+      if (response is Map<String, dynamic>) {
+        if (response.containsKey('success') && response['success'] == true) {
+          await loadCategories(refresh: true);
+          return true;
+        } else if (response.containsKey('message') && response['message'] == 'Category deleted successfully') {
+          await loadCategories(refresh: true);
+          return true;
+        } else {
+          _error = response['message'] ?? 'Erreur lors de la suppression';
+          return false;
+        }
+      } else {
+        await loadCategories(refresh: true);
+        return true;
+      }
     } catch (e) {
+      print('❌ [CategoryProvider] deleteCategory error: $e');
       _error = 'Erreur de connexion: ${e.toString()}';
       return false;
     } finally {
@@ -109,11 +199,32 @@ class CategoryProvider extends ChangeNotifier {
     }
   }
 
-  // Réinitialiser
+  // ✅ Réinitialiser
   void reset() {
     _categories = [];
     _isLoading = false;
     _error = null;
     notifyListeners();
   }
+
+  // ✅ Effacer l'erreur
+  void clearError() {
+    _error = null;
+    notifyListeners();
+  }
+
+  // ✅ Vérifier si des catégories existent
+  bool get hasCategories => _categories.isNotEmpty;
+
+  // ✅ Obtenir une catégorie par ID
+  Category? getCategoryById(int id) {
+    try {
+      return _categories.firstWhere((c) => c.id == id);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // ✅ Compter les catégories
+  int get count => _categories.length;
 }
